@@ -38,7 +38,15 @@ jobs:
             echo "KS_PASS=tmp12345" >> "$GITHUB_ENV"; exit 0
           fi
           printf '%s' "$KS_PASS" > "$RUNNER_TEMP/p"
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/keystore.enc -out "$RUNNER_TEMP/ci.jks" -pass file:"$RUNNER_TEMP/p"
+          if [ ! -f android/keystore.enc ]; then
+            echo "Πρώτη φορά: δημιουργία μόνιμου κλειδιού υπογραφής (κρυπτογραφημένο με το KS_PASS)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias classinspection -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Nikos Koukounas, O=Ekpaideytiki Anagennisi, C=GR"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/ci.jks" -out android/keystore.enc -pass file:"$RUNNER_TEMP/p"
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android/keystore.enc && git commit -m "Κλειδί υπογραφής Android (κρυπτογραφημένο)" && git push origin HEAD:main
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/keystore.enc -out "$RUNNER_TEMP/ci.jks" -pass file:"$RUNNER_TEMP/p"
+          fi
           rm "$RUNNER_TEMP/p"
       - name: Build APK
         working-directory: android
