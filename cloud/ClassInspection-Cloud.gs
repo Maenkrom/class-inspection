@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.0
+ * Class Inspection — Cloud (Google Apps Script)  v1.1
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -22,7 +22,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || q.key !== P.getProperty('KEY')) return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
-      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.0' });
+      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.1' });
       case 'sync': return out_(sync_(q.data || {}));
       case 'photo': return out_(photoPut_(q));
       case 'getphoto': return out_(photoGet_(q.id));
@@ -90,15 +90,38 @@ function photoGet_(id) {
 }
 
 // ---------- κατάσταση ενημερώσεων ΗΥ (MyTools / Inventory) ----------
-// q: { pc:'Γ101', src:'MyTools 3.1', updates:[{title,kb,severity}], programs:[{name,ver}] }
+// q: { pc:'Γ101', src:'MyTools 3.1', updates:[{title,kb,kind}], programs:[{name,ver}] }
+// Γράφει την κατάσταση και, όταν αλλάζει, καταχωρεί αυτόματη εγγραφή στο ημερολόγιο της αίθουσας.
 function pcStatus_(q) {
   if (!q.pc) return { ok: false, error: 'Χωρίς όνομα ΗΥ' };
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
-    var r = root_(), all = readJson_(r, 'pcstatus.json', {});
-    all[String(q.pc).toUpperCase()] = { pc: q.pc, src: q.src || '', date: new Date().toISOString(), updates: q.updates || [], programs: q.programs || null };
+    var r = root_(), all = readJson_(r, 'pcstatus.json', {}), K = String(q.pc).toUpperCase(), now = new Date().toISOString();
+    var ups = q.updates || [], prev = all[K], sig = ups.map(function (u) { return u.kb || u.title; }).sort().join('|');
+    all[K] = { pc: q.pc, src: q.src || '', date: now, updates: ups, sig: sig, programs: q.programs ? q.programs.length : null };
     writeJson_(r, 'pcstatus.json', all);
-    return { ok: true };
+    var cen = readJson_(r, 'classinspection-KENTRIKO.json', null), logged = false, room = null;
+    if (cen && cen.rooms) {
+      cen.rooms.forEach(function (x) { if (!room && ((x.pc && String(x.pc).toUpperCase() === K) || String(x.code).toUpperCase() === K)) room = x; });
+      if (room) {
+        if (!prev || prev.sig !== sig) {
+          var det = ups.length ? ups.map(function (u) { return '• ' + u.title + (u.kind ? ' [' + u.kind + ']' : ''); }).join('\n') : 'Ο υπολογιστής είναι ενημερωμένος — καμία σημαντική ενημέρωση σε εκκρεμότητα.';
+          cen.tasks = cen.tasks || [];
+          cen.tasks.push({ id: 'auto' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), roomId: room.id, type: 'chk', date: now,
+            title: (ups.length ? ups.length + ' σημαντικές ενημερώσεις διαθέσιμες' : 'Ενημερωμένος') + ' (' + q.pc + ')', details: det, programs: [], cons: [], photos: [], auto: q.src || 'auto', mt: now });
+          logged = true;
+        }
+        if (q.programs && q.programs.length) {
+          room.programs = room.programs || [];
+          var idx = {}; room.programs.forEach(function (p) { idx[String(p.name).toLowerCase()] = p; });
+          q.programs.forEach(function (p) { if (!p || !p.name) return; var o = idx[String(p.name).toLowerCase()]; if (o) { if (p.ver && o.ver !== p.ver) { o.ver = p.ver; o.date = now; } o.src = o.src === 'manual' || o.src === 'task' ? o.src : 'mytools'; } else room.programs.push({ name: p.name, ver: p.ver || '', date: now, src: 'mytools' }); });
+          room.mt = now;
+        }
+        cen.updated = now;
+        writeJson_(r, 'classinspection-KENTRIKO.json', cen);
+      }
+    }
+    return { ok: true, room: room ? room.code : null, logged: logged };
   } finally { lock.releaseLock(); }
 }
 
