@@ -5,3 +5,4 @@
 - `android/` WebView εφαρμογή (κάμερα, QR, εκτύπωση PDF, αποθήκευση στις Λήψεις, ενημέρωση APK)
 - `cloud/ClassInspection-Cloud.gs` Apps Script (συγχρονισμός, φωτογραφίες, αντίγραφα, ενημερώσεις)
 - Νέα έκδοση: αλλάζεις `VERSION` + `CHANGELOG`, και push tag `vX.Y` → το GitHub Actions χτίζει, υπογράφει και βγάζει Release.
+- Αυτόματο Release: όταν αλλάζει το `VERSION` στο main και δεν υπάρχει ακόμα tag `vX.Y`, το workflow βγάζει μόνο του Release με το υπογεγραμμένο APK.
