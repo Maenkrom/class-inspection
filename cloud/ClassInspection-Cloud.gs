@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.1
+ * Class Inspection — Cloud (Google Apps Script)  v1.2
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -10,9 +10,11 @@
  *   GH_TOKEN       GitHub fine-grained token, μόνο ανάγνωση «Contents» στο Maenkrom/class-inspection
  *   GH_REPO        Maenkrom/class-inspection
  *   VERSIONS_ID    (προαιρετικό) id του φακέλου Drive «Εκδόσεις/Class Inspection» για αντίγραφο κάθε νέας έκδοσης
+ *   INV_ID         (προαιρετικό) id του φακέλου Drive με τα αρχεία *_Pc.info του Inventory (προεπιλογή: ο φάκελος του anagennisi.it)
  */
 var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
+var INV_DEFAULT = '1UlMzz5_6MGEI-fTigWlpU69huXX4iJ3H';
 
 function doGet() { return out_({ ok: true, name: 'ClassInspection-Cloud', time: new Date().toISOString() }); }
 
@@ -22,11 +24,12 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || q.key !== P.getProperty('KEY')) return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
-      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.1' });
+      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.2' });
       case 'sync': return out_(sync_(q.data || {}));
       case 'photo': return out_(photoPut_(q));
       case 'getphoto': return out_(photoGet_(q.id));
       case 'pcstatus': return out_(pcStatus_(q));
+      case 'inventory': return out_(inventory_(q));
       case 'update': return out_(update_(q));
       case 'download': return out_(download_(q));
       default: return out_({ ok: false, error: 'Άγνωστη εντολή' });
@@ -103,6 +106,7 @@ function pcStatus_(q) {
     var cen = readJson_(r, 'classinspection-KENTRIKO.json', null), logged = false, room = null;
     if (cen && cen.rooms) {
       cen.rooms.forEach(function (x) { if (!room && ((x.pc && String(x.pc).toUpperCase() === K) || String(x.code).toUpperCase() === K)) room = x; });
+      if (!room) cen.rooms.forEach(function (x) { if (!room && x.inv && (x.inv.pcs || []).some(function (p) { return String(p.pc).toUpperCase() === K; })) room = x; });
       if (room) {
         if (!prev || prev.sig !== sig) {
           var det = ups.length ? ups.map(function (u) { return '• ' + u.title + (u.kind ? ' [' + u.kind + ']' : ''); }).join('\n') : 'Ο υπολογιστής είναι ενημερωμένος — καμία σημαντική ενημέρωση σε εκκρεμότητα.';
@@ -126,6 +130,37 @@ function pcStatus_(q) {
 }
 
 // ---------- ενημερώσεις εφαρμογής από GitHub Releases ----------
+// ---------- Inventory (v1.2) ----------
+// Διαβάζει τα <ΗΥ>_Pc.info του Inventory (μόνο επιτραπέζιοι, όχι λάπτοπ) και επιστρέφει τα πεδία που χρειάζεται η εφαρμογή.
+function inventory_(q) {
+  var id = PropertiesService.getScriptProperties().getProperty('INV_ID') || INV_DEFAULT;
+  var folder; try { folder = DriveApp.getFolderById(id); } catch (e) { return { ok: false, error: 'Δεν βρέθηκε ο φάκελος Inventory (INV_ID) ή δεν υπάρχει πρόσβαση' }; }
+  var since = String(q.since || ''), started = new Date(), it = folder.getFiles(), recs = [], n = 0;
+  while (it.hasNext()) {
+    var f = it.next(), nm = f.getName();
+    if (!/_pc\.info$/i.test(nm)) continue;
+    n++;
+    if (since && f.getLastUpdated().toISOString() <= since) continue;
+    try { recs.push(invSlim_(JSON.parse(f.getBlob().getDataAsString('UTF-8').replace(/^﻿/, '')))); } catch (e) { }
+    if (new Date() - started > 240000) break; // όριο χρόνου Apps Script
+  }
+  return { ok: true, time: started.toISOString(), files: n, recs: recs, folder: folder.getName() };
+}
+function invSlim_(x) {
+  function pick(o, keys) { var r = {}; o = o || {}; keys.forEach(function (k) { if (o[k] !== undefined) r[k] = o[k]; }); return r; }
+  return {
+    SchemaVersion: x.SchemaVersion || 1, Name: x.Name, Type: x.Type, Group: x.Group, CollectedAt: x.CollectedAt,
+    Manual: pick(x.Manual, ['Building', 'Floor', 'Room', 'Seat', 'Notes']),
+    System: pick(x.System, ['Manufacturer', 'Model', 'BaseBoard']), CPU: pick(x.CPU, ['Name']), Memory: pick(x.Memory, ['TotalGB']),
+    OS: pick(x.OS, ['Caption', 'DisplayVersion']), Win11: pick(x.Win11, ['Verdict']),
+    Monitors: (x.Monitors || []).map(function (m) { return pick(m, ['Manufacturer', 'Model', 'SizeInch', 'Interactive']); }),
+    Touch: pick(x.Touch, ['Present']),
+    Updates: pick(x.Updates, ['LastHotfix', 'LastHotfixDate', 'DaysSince', 'PendingReboot']),
+    Issues: (x.Issues || []).map(function (i) { return pick(i, ['Level', 'Text']); }),
+    Software: (x.Software || []).map(function (s) { return { Name: s.Name, Version: s.Version }; })
+  };
+}
+
 function gh_(path, accept) {
   var P = PropertiesService.getScriptProperties();
   var res = UrlFetchApp.fetch('https://api.github.com/' + path, { headers: { Authorization: 'Bearer ' + P.getProperty('GH_TOKEN'), Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, muteHttpExceptions: true, followRedirects: true });
