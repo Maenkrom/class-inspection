@@ -1,0 +1,66 @@
+name: Build & Release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$(cat VERSION)"; fi
+          echo "ver=$V" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build HTML
+        run: |
+          node build.js "${{ steps.v.outputs.ver }}"
+          cp "dist/ClassInspection_v${{ steps.v.outputs.ver }}.html" android/app/src/main/assets/index.html
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Keystore
+        env: { KS_PASS: '${{ secrets.KS_PASS }}' }
+        run: |
+          if [ -z "$KS_PASS" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "::error::Λείπει το secret KS_PASS (Settings > Secrets and variables > Actions)"; exit 1; fi
+            echo "::warning::Χωρίς KS_PASS: δοκιμαστικό build με προσωρινό κλειδί (όχι για διανομή)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias classinspection -keyalg RSA -keysize 2048 -validity 30 -storepass tmp12345 -keypass tmp12345 -dname CN=test
+            echo "KS_PASS=tmp12345" >> "$GITHUB_ENV"; exit 0
+          fi
+          printf '%s' "$KS_PASS" > "$RUNNER_TEMP/p"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/keystore.enc -out "$RUNNER_TEMP/ci.jks" -pass file:"$RUNNER_TEMP/p"
+          rm "$RUNNER_TEMP/p"
+      - name: Build APK
+        working-directory: android
+        env:
+          CI_VERSION: ${{ steps.v.outputs.ver }}
+          KS_PATH: ${{ runner.temp }}/ci.jks
+          KS_PASS: ${{ secrets.KS_PASS || env.KS_PASS }}
+          KS_ALIAS: classinspection
+        run: gradle --no-daemon assembleRelease
+      - name: Collect
+        run: |
+          V="${{ steps.v.outputs.ver }}"
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/ClassInspection-v$V.apk"
+          cp "dist/ClassInspection_v$V.html" "dist/ClassInspection_v${V}_readable.html" dist/LICENSE_ClassInspection.txt out/
+          cp CHANGELOG_ClassInspection.txt docs/ODIGIES_ClassInspection.txt cloud/ClassInspection-Cloud.gs out/
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ClassInspection-${{ steps.v.outputs.ver }}', path: out/ }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Class Inspection v${{ steps.v.outputs.ver }}
+          body_path: RELEASE_NOTES.md
+          files: out/*

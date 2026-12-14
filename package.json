@@ -1,0 +1,14 @@
+{
+  "name": "class-inspection",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Class Inspection © Nikos Koukounas",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4",
+    "terser": "^5.51.4"
+  }
+}

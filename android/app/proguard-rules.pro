@@ -1,0 +1,2 @@
+-keepclassmembers class gr.anagennisi.classinspection.MainActivity$Bridge { @android.webkit.JavascriptInterface <methods>; }
+-keepattributes JavascriptInterface
