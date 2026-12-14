@@ -22,6 +22,7 @@ jobs:
       - name: Build HTML
         run: |
           node build.js "${{ steps.v.outputs.ver }}"
+          mkdir -p android/app/src/main/assets
           cp "dist/ClassInspection_v${{ steps.v.outputs.ver }}.html" android/app/src/main/assets/index.html
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
