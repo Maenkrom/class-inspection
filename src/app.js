@@ -80,8 +80,8 @@ function roomState(r){
   return 'ok'}
 function overdue(){return S.rooms.filter(function(r){if(!r.active)return false;var v=lastVisit(r.id);return !v||daysSince(v.date)>periodOf(r)})}
 function pcStatusFor(r){if(!r||!r.pc)return null;return S.pcstatus[String(r.pc).toUpperCase()]||null}
-function roomsSorted(list){return (list||S.rooms).slice().sort(function(a,b){return BORD.indexOf(a.b)-BORD.indexOf(b.b)||cmpStr(a.floor,b.floor)||cmpStr(a.code,b.code)})}
-function floorsOf(b){var f={};S.rooms.forEach(function(r){if(r.b===b&&r.active)f[r.floor||'—']=1});return Object.keys(f).sort(cmpStr)}
+function roomsSorted(list){return (list||S.rooms).slice().sort(function(a,b){return BORD.indexOf(a.b)-BORD.indexOf(b.b)||cmpFloor(a.floor||'—',b.floor||'—')||cmpStr(a.code,b.code)})}
+function floorsOf(b){var f={};S.rooms.forEach(function(r){if(r.b===b&&r.active)f[r.floor||'—']=1});return Object.keys(f).sort(cmpFloor)}
 
 // ---------- πλοήγηση ----------
 var STACK=[],V={},A={};
@@ -95,37 +95,16 @@ function render(){
   $('#ttl').textContent=out.title||APP;
   $('#bBack').classList.toggle('hid',STACK.length<=1);
   $('#bHome').classList.toggle('hid',STACK.length<=1);
-  $('#main').innerHTML=out.html||'';
+  var mb=['bld','visit','taskNew','issueNew'].indexOf(c.v)>=0&&(c.v==='bld'||wk().from);
+  $('#main').innerHTML=(mb?modeBar():'')+(out.html||'');
+  var bb=$('#bbar');if(bb)bb.innerHTML=bottomBar();
   if(out.after)out.after();
   hydratePhotos();
 }
 
 // ---------- ΑΡΧΙΚΗ / ΕΠΟΠΤΕΙΑ ----------
-V.home=function(){
-  var od=overdue().length,oi=openIssues().length,upd=S.rooms.filter(function(r){var p=pcStatusFor(r);return r.active&&p&&p.updates&&p.updates.length}).length;
-  var wk=Date.now()-7*864e5,wt=S.tasks.filter(function(t){return new Date(t.date)>wk}).length+S.visits.filter(function(v){return new Date(v.date)>wk}).length;
-  var h='<div class="kpi">'+
-   kpi('⏰',od,'Καθυστερημένες αίθουσες','overdue',od?'st-warn':'st-ok')+
-   kpi('🔴',oi,'Ανοιχτές φθορές','issues',oi?'st-bad':'st-ok')+
-   kpi('🔄',upd,'Αίθουσες με διαθέσιμες ενημερώσεις','updates',upd?'st-warn':'st-ok')+
-   kpi('📋',wt,'Καταγραφές 7 ημερών','log','')+'</div>'+
-   '<div class="grid big">'+
-   tile('🏫','Αίθουσες','Κτίρια, όροφοι, καρτέλες','nav','buildings')+
-   tile('🧪','Εργαστήρια',S.rooms.filter(isLab).map(function(r){return r.code}).join(' · ')||'—','nav','labs')+
-   tile('📷','Σάρωση QR','Άνοιγμα αίθουσας με το QR','scan','')+
-   tile('🧰','Νέα εργασία','Σε μία ή πολλές αίθουσες','nav','taskNew')+
-   tile('🔴','Εκκρεμότητες','Φθορές και βλάβες','nav','issues')+
-   tile('🗓️','Ημερολόγιο','Όλες οι καταγραφές','nav','log')+
-   tile('🔋','Μπαταρίες & ανταλλακτικά','Ιστορικό κατανάλωσης','nav','consum')+
-   tile('🖥️','Ευρήματα Inventory',(function(n){return n?n+' αίθουσες με σημαντικά ευρήματα':'Κανένα σημαντικό εύρημα'})(invRooms().length),'nav','invFind',invRooms().length?'st-warn':'')+
-   tile('📟','Firmware iiyama',(function(l){var o=l.filter(function(r){return fwState(r)!=='ok'}).length;return l.length+' αίθουσες'+(o?' · '+o+' χωρίς την τελευταία':'')})(fwRooms()),'nav','fw',fwRooms().some(function(r){return fwState(r)!=='ok'})?'st-warn':'')+
-   tile('🖼️','Φωτογραφίες','Άλμπουμ ανά αίθουσα & ημέρα','nav','photos')+
-   tile('📄','Αναφορές','PDF για αποστολή','nav','reports')+
-   tile('⚙️','Ρυθμίσεις','Λίστες, cloud, αντίγραφα','nav','settings')+
-   '</div><p class="muted" style="text-align:center;margin-top:24px">'+APP+' v'+VER+' · © 2026 Nikos Koukounas</p>';
-  return {title:APP,html:h}};
-function kpi(ic,n,t,view,cls){return '<button class="tile '+cls+'" data-a="nav" data-x="'+view+'"><span class="ic">'+ic+'</span><span class="n">'+n+'</span><span class="t" style="font-size:15px">'+t+'</span></button>'}
-function tile(ic,t,s,a,x,cls,n){return '<button class="tile '+(cls||'')+'" data-a="'+a+'" data-x="'+esc(x)+'"><span class="ic">'+ic+'</span>'+(n!=null?'<span class="n">'+n+'</span>':'')+'<span><span class="t">'+esc(t)+'</span><br><span class="s">'+esc(s)+'</span></span></button>'}
+function kpi(ic,n,t,view,cls){return '<button class="tile kp '+cls+'" data-a="nav" data-x="'+view+'"><span class="ic">'+ico(ic)+'</span><span class="n">'+n+'</span><span class="t" style="font-size:15px">'+t+'</span></button>'}
+function tile(ic,t,s,a,x,cls,n){return '<button class="tile '+(cls||'')+'" data-a="'+a+'" data-x="'+esc(x)+'"><span class="ic">'+ico(ic)+'</span>'+(n!=null?'<span class="n">'+n+'</span>':'')+'<span><span class="t">'+esc(t)+'</span><br><span class="s">'+esc(s)+'</span></span></button>'}
 
 V.labs=function(){var l=S.rooms.filter(function(r){return isLab(r)&&r.active});return {title:'Εργαστήρια',html:l.length?'<div class="grid">'+l.map(roomTile).join('')+'</div><p class="muted">Οι θέσεις ορίζονται στον «Εξοπλισμό» κάθε εργαστηρίου (1–30).</p>':'<div class="empty">Δεν υπάρχουν εργαστήρια.</div>'}};
 V.overdue=function(){var l=roomsSorted(overdue());return {title:'Καθυστερημένες αίθουσες',html:l.length?'<p class="muted">Αίθουσες χωρίς τακτική επιθεώρηση μέσα στην περίοδο ('+S.settings.periodDays+' ημέρες, ή όση έχει οριστεί ανά αίθουσα).</p><div class="grid">'+l.map(roomTile).join('')+'</div>':'<div class="empty">Όλες οι αίθουσες έχουν επιθεωρηθεί εντός περιόδου. 👍</div>'}};
@@ -134,12 +113,12 @@ V.updates=function(){var l=roomsSorted(S.rooms.filter(function(r){var p=pcStatus
 
 // ---------- ΑΙΘΟΥΣΕΣ ----------
 V.buildings=function(){var h='<div class="grid big">';BORD.forEach(function(b){var rs=S.rooms.filter(function(r){return r.b===b&&r.active});if(!rs.length&&b==='X')return;var bad=rs.filter(function(r){return roomState(r)==='bad'}).length,w=rs.filter(function(r){return roomState(r)==='warn'||roomState(r)==='na'}).length;
-  h+='<button class="tile b-'+b+'" data-a="nav" data-x="floors" data-y="'+b+'"><span class="ic">'+BLD[b].ic+'</span><span class="n">'+rs.length+'</span><span><span class="t">'+BLD[b].n+'</span><br><span class="s">'+(bad?'🔴 '+bad+' με φθορά · ':'')+(w?'⏰ '+w+' για έλεγχο':'')+(!bad&&!w?'Όλα εντάξει':'')+'</span></span></button>'});
+  h+='<button class="tile b-'+b+'" data-a="nav" data-x="floors" data-y="'+b+'"><span class="ic">'+bldBadge(b)+'</span><span class="n">'+rs.length+'</span><span><span class="t">'+BLD[b].n+'</span><br><span class="s">'+(bad?ico('alert','sm')+' '+bad+' με φθορά · ':'')+(w?ico('clock','sm')+' '+w+' για έλεγχο':'')+(!bad&&!w?'Όλα εντάξει':'')+'</span></span></button>'});
   h+='</div><div class="btns"><button class="btn sec" data-a="nav" data-x="roomsAll">📋 Όλες οι αίθουσες</button><button class="btn sec" data-a="roomAdd">➕ Νέα αίθουσα</button><button class="btn sec" data-a="nav" data-x="qrPrint">🖨️ Εκτύπωση QR</button></div>';
   return {title:'Αίθουσες',html:h}};
 V.floors=function(a){var b=a.y,fl=floorsOf(b);if(fl.length===1)return V.rooms({b:b,f:fl[0]});
   var h='<div class="grid big">'+fl.map(function(f){var n=S.rooms.filter(function(r){return r.b===b&&r.active&&(r.floor||'—')===f}).length;return '<button class="tile b-'+b+'" data-a="nav" data-x="rooms" data-y="'+b+'" data-z="'+esc(f)+'"><span class="ic">🏢</span><span class="n">'+n+'</span><span class="t">Όροφος: '+esc(f)+'</span></button>'}).join('')+'</div>';
-  if(!fl.length)h='<div class="empty">Δεν υπάρχουν αίθουσες.<br><br><button class="btn" data-a="roomAdd" data-x="'+b+'">➕ Νέα αίθουσα</button></div>';
+  if(!fl.length)h='<div class="empty">Δεν υπάρχουν αίθουσες.<br><br><button class="btn" data-a="roomAdd" data-x="'+b+'">'+ico('plus')+' Νέα αίθουσα</button></div>';
   return {title:BLD[b].n,html:h}};
 V.rooms=function(a){var b=a.b||a.y,f=a.f||a.z;var l=roomsSorted(S.rooms.filter(function(r){return r.b===b&&r.active&&(r.floor||'—')===f}));
   return {title:BLD[b].n+' · '+f,html:'<div class="grid">'+l.map(roomTile).join('')+'</div>'}};
@@ -147,7 +126,7 @@ V.roomsAll=function(a){var q=(a.q||'').toLowerCase();var l=roomsSorted(S.rooms.f
   return {title:'Όλες οι αίθουσες',html:'<input class="in" id="q" placeholder="🔎 Αναζήτηση (κωδικός, όνομα, ΗΥ)" value="'+esc(a.q||'')+'"><div style="height:12px"></div><div class="grid">'+l.map(roomTile).join('')+'</div>',
    after:function(){var i=$('#q');i.oninput=function(){a.q=i.value;var p=i.selectionStart;render();var j=$('#q');j.focus();j.setSelectionRange(p,p)}}}};
 function roomTile(r){var st=roomState(r),v=lastVisit(r.id),d=v?daysSince(v.date):null,oi=openIssues(r.id).length;
-  return '<button class="tile st-'+st+'" data-a="room" data-x="'+r.id+'"'+(r.active?'':' style="opacity:.5"')+'><span class="ic">'+(st==='bad'?'🔴':st==='warn'?'🟠':st==='ok'?'🟢':'⚪')+'</span><span><span class="t">'+(isLab(r)?'🧪 ':'')+esc(r.code)+'</span>'+(isLab(r)?' <span class="s">'+r.seats+' θέσεις</span>':'')+(r.name?'<br><span class="s">'+esc(r.name)+'</span>':'')+'<br><span class="s">'+(v?'Έλεγχος πριν '+d+' ημ.':'Χωρίς επιθεώρηση')+(oi?' · '+oi+' φθορ.':'')+'</span></span></button>'}
+  return '<button class="tile st-'+st+'" data-a="room" data-x="'+r.id+'"'+(r.active?'':' style="opacity:.5"')+'><span class="ic"><span class="sd '+st+'"></span></span><span><span class="t">'+(isLab(r)?ico('flask','sm'):'')+esc(r.code)+'</span>'+(isLab(r)?' <span class="s">'+r.seats+' θέσεις</span>':'')+(r.name?'<br><span class="s">'+esc(r.name)+'</span>':'')+'<br><span class="s">'+(v?'Έλεγχος πριν '+d+' ημ.':'Χωρίς επιθεώρηση')+(oi?' · '+oi+' φθορ.':'')+'</span></span></button>'}
 
 V.room=function(a){var r=room(a.id);if(!r)return {html:'<div class="empty">Η αίθουσα δεν βρέθηκε.</div>'};
   var v=lastVisit(r.id),oi=openIssues(r.id),p=pcStatusFor(r);
@@ -262,7 +241,7 @@ V.taskView=function(a){var t=null;S.tasks.forEach(function(x){if(x.id===a.x)t=x}
   return {title:TT[t.type].n,html:'<div class="card"><div style="font-size:20px">'+TT[t.type].ic+' <b>'+esc(t.title||TT[t.type].n)+'</b></div><div class="muted">'+esc(rlabel(r))+' · '+fdt(t.date)+(t.batch?' · μαζική εργασία':'')+'</div>'+(t.details?'<p>'+esc(t.details).replace(/\n/g,'<br>')+'</p>':'')+(t.programs&&t.programs.length?'<div>Προγράμματα: '+esc(t.programs.join(', '))+'</div>':'')+(t.issueId?'<div class="muted">Συνδέεται με εκκρεμότητα</div>':'')+'</div>'+consView(t.cons)+((t.photos||[]).length?'<div class="photos">'+t.photos.map(function(id){return phThumb(id)}).join('')+'</div>':'')+
    '<div class="btns"><button class="btn bad" data-a="recDel" data-x="tasks|'+t.id+'">🗑️ Διαγραφή</button></div>'}};
 V.pickRooms=function(a){var d=a.target,sel={};d.rooms.forEach(function(id){sel[id]=1});
-  var h='<div class="btns"><button class="btn sec" data-a="pkNone">Καμία</button>'+BORD.map(function(b){return S.rooms.some(function(r){return r.b===b&&r.active})?'<button class="btn sec" data-a="pkB" data-x="'+b+'">'+BLD[b].ic+' Όλο το '+BLD[b].n+'</button>':''}).join('')+'</div>';
+  var h='<div class="btns"><button class="btn sec" data-a="pkNone">Καμία</button>'+BORD.map(function(b){return S.rooms.some(function(r){return r.b===b&&r.active})?'<button class="btn sec" data-a="pkB" data-x="'+b+'">Όλο το '+BLD[b].n+'</button>':''}).join('')+'</div>';
   BORD.forEach(function(b){var rs=roomsSorted(S.rooms.filter(function(r){return r.b===b&&r.active}));if(!rs.length)return;
     h+='<h2>'+BLD[b].n+'</h2>';floorsOf(b).forEach(function(f){var fr=rs.filter(function(r){return (r.floor||'—')===f});h+='<div class="row muted" style="margin:6px 0">Όροφος '+esc(f)+' <button class="btn sm sec" data-a="pkF" data-x="'+b+'" data-y="'+esc(f)+'">όλος ο όροφος</button></div><div class="chips">'+fr.map(function(r){return '<button class="chip'+(sel[r.id]?' on':'')+'" data-a="pk" data-x="'+r.id+'">'+esc(r.code)+'</button>'}).join('')+'</div>'})});
   h+='<div class="btns"><button class="btn ok" data-a="back">✓ Τέλος ('+d.rooms.length+')</button></div>';
@@ -270,9 +249,10 @@ V.pickRooms=function(a){var d=a.target,sel={};d.rooms.forEach(function(id){sel[i
 
 // ---------- ΕΚΚΡΕΜΟΤΗΤΕΣ ----------
 function issueList(l){return '<div class="list">'+l.map(function(i){var r=room(i.roomId);return '<div class="it click" data-a="issue" data-x="'+i.id+'"><span class="ic">'+(i.status==='closed'?'🟢':i.prio==='high'?'🚨':'🔴')+'</span><div class="bd"><div class="tt">'+esc(i.title)+'</div><div class="ss">'+esc(rlabel(r))+' · '+fd(i.created)+(i.equip?' · '+esc(i.equip):'')+'</div></div><span class="tag '+IST[i.status].c+'">'+IST[i.status].n+'</span></div>'}).join('')+'</div>'}
-V.issues=function(a){a.st=a.st||'act';var l=S.issues.filter(function(i){return a.st==='act'?i.status!=='closed':a.st===''||i.status===a.st}).sort(function(x,y){return (y.prio==='high')-(x.prio==='high')||(x.created<y.created?1:-1)});
+V.issues=function(a){a.st=a.st||'act';var l=S.issues.filter(function(i){return (!a.rid||i.roomId===a.rid)&&(a.st==='act'?i.status!=='closed':a.st===''||i.status===a.st)}).sort(function(x,y){return (y.prio==='high')-(x.prio==='high')||(x.created<y.created?1:-1)});
   var h='<div class="chips">'+[['act','Ανοιχτές & σε εξέλιξη'],['open','Ανοιχτές'],['prog','Σε εξέλιξη'],['closed','Κλειστές'],['','Όλες']].map(function(x){return '<button class="chip'+(a.st===x[0]?' on':'')+'" data-a="isF" data-x="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>';
-  return {title:'Εκκρεμότητες',html:h+(l.length?issueList(l):'<div class="empty">Καμία εκκρεμότητα.</div>')}};
+  if(a.rid)h+='<div class="btns"><button class="btn bad" data-a="issueNew" data-x="'+a.rid+'">➕ Νέα φθορά στην '+esc(room(a.rid).code)+'</button></div>';
+  return {title:a.rid?'Φθορές '+room(a.rid).code:'Εκκρεμότητες',html:h+(l.length?issueList(l):'<div class="empty">Καμία εκκρεμότητα.</div>')}};
 V.issueNew=function(a){var d=a.draft;if(!d)d=a.draft={roomId:a.rid,title:'',equip:'',prio:'normal',details:'',photos:[]};var r=room(d.roomId);
   var eqs=['Διαδραστικός','Υπολογιστής','Πληκτρολόγιο','Ποντίκι','Καλώδια','Ηχεία','Δίκτυο','Άλλο'];
   return {title:'Νέα φθορά '+r.code,html:'<div class="card"><label class="f">Εξοπλισμός</label><div class="chips">'+eqs.map(function(e){return '<button class="chip'+(d.equip===e?' on':'')+'" data-a="iEq" data-x="'+e+'">'+e+'</button>'}).join('')+'</div>'+
@@ -345,7 +325,7 @@ function camReview(on){var c=$('#cam');if(!c)return;$('canvas.frz',c).style.disp
 function qrScan(){camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
   (function loop(){if(!camStream)return;if(v.videoWidth){var s=Math.min(1,800/v.videoWidth);cv.width=v.videoWidth*s|0;cv.height=v.videoHeight*s|0;g.drawImage(v,0,0,cv.width,cv.height);
     var res=window.jsQR&&jsQR(g.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
-    if(res&&res.data){var m=/^CI:R:(.+)$/.exec(res.data),r=m?room(m[1]):roomByCode(res.data);if(r){camClose();if(NA&&NA.vibrate)NA.vibrate(60);go('room',{id:r.id});return}}}
+    if(res&&res.data){var m=/^CI:R:(.+)$/.exec(res.data),r=m?room(m[1]):roomByCode(res.data);if(r){camClose();if(NA&&NA.vibrate)NA.vibrate(60);if(wk().m==='view')go('room',{id:r.id});else modeAction(r,'');return}}}
     setTimeout(loop,180)})()})}
 
 // ---------- QR ετικέτες ----------
@@ -571,7 +551,7 @@ V.fw=function(){var l=fwRooms(),L=S.settings.fwLatest||'',old=l.filter(function(
   return {title:'Firmware iiyama',html:h}};
 A.fwLatest=function(){prompt2('Τελευταία έκδοση firmware iiyama',S.settings.fwLatest||'',function(v){S.settings.fwLatest=v.trim();S.settings.mt=now();save();render()})};
 A.fwSet=function(e){var r=room(e.getAttribute('data-x'));prompt2('Firmware iiyama '+esc(r.code),r.fw||S.settings.fwLatest||'',function(v){v=v.trim();if(!v||v===r.fw)return;var o=r.fw;r.fw=v;r.fwDate=now();touch(r);
-  S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'upd',date:r.fwDate,title:'Firmware iiyama '+(o?o+' → ':'')+v,details:'',programs:[],cons:[],photos:[],fw:v}));save();toast('💾 Καταγράφηκε στο ιστορικό');render()})};
+  S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'upd',date:r.fwDate,title:'Firmware iiyama '+(o?o+' → ':'')+v,details:'',programs:[],cons:[],photos:[],fw:v}));save();toast('💾 Καταγράφηκε στο ιστορικό');render();if(wk().from==='bld')afterSave(r.id,'Firmware καταγράφηκε',true)})};
 A.sysT=function(e){var c=cur(),t=e.getAttribute('data-x');if(c.v==='visit'){syncVisitDraft();var d=c.a.draft;sysRead(d.sys);d.sys.t=t;d.sysEdit=true}else if(c.v==='sysEdit'){sysRead(c.a.s);c.a.s.t=t}render()};
 A.sysChg=function(){syncVisitDraft();cur().a.draft.sysEdit=true;render()};
 // μηνιαία αναφορά
@@ -611,9 +591,121 @@ A.seatC=function(e){syncVisitDraft();var d=cur().a.draft,i=+e.getAttribute('data
 A.seatAll=function(){syncVisitDraft();cur().a.draft.seats.forEach(function(s){LCK.forEach(function(k){if(!s.c[k[0]])s.c[k[0]]='ok'})});render()};
 A.seatCol=function(e){syncVisitDraft();var k=e.getAttribute('data-x');cur().a.draft.seats.forEach(function(s){if(!s.c[k])s.c[k]='ok'});render()};
 
+// ---------- ΕΙΚΟΝΙΔΙΑ (SVG γραμμής, ενιαίο στυλ) ----------
+var LOGO='__LOGO__';
+var ICP={
+ back:'<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+ qr:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+ alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+ tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+ list:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ refresh:'<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/>',
+ cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ battery:'<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 10v4M10 10v4"/>',
+ monitor:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>',
+ file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ flask:'<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+ school:'<path d="M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
+ camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+ bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+ layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+ disc:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+ cloud:'<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/>',
+ save:'<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+ upload:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+ checklist:'<path d="M4 6l2 2 3-3M4 13l2 2 3-3M4 20l2-1"/><path d="M12 7h8M12 14h8M12 20h8"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ wrench2:'<path d="M3 21l7-7M14 3l7 7-4 1-3 3-1 4-7-7 4-1 3-3z"/>',
+ swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+ robot:'<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13v.01M15 13v.01M9 16h6"/>',
+ projector:'<rect x="2" y="8" width="20" height="10" rx="2"/><circle cx="15" cy="13" r="3"/><path d="M6 12h3"/>',
+ tv:'<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>',
+ dot:'<circle cx="12" cy="12" r="5"/>'};
+var EMAP={'🏠':'home','▣':'qr','🔴':'alert','☰':'menu','🔍':'search','🧰':'tool','📋':'list','⏰':'clock','🔄':'refresh','🗓️':'cal','📅':'cal','🔋':'battery','🖥️':'monitor','📟':'chip','🖼️':'image','📄':'file','⚙️':'gear','🧪':'flask','🏫':'school','📷':'camera','✅':'check','⚡':'bolt','🧩':'layers','💿':'disc','ℹ️':'info','☁️':'cloud','💾':'save','⬆️':'upload','☑️':'checklist','🛠️':'wrench2','🔁':'swap','🤖':'robot','📽️':'projector','📺':'tv','🔧':'tool','🏢':'school','✏️':'edit'};
+function ico(n,cls){var p=ICP[n]||ICP[EMAP[n]];if(!p)return n;return '<svg class="ico'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'}
+function bldBadge(b){return '<span class="bb b'+b+'">'+({N:'Ν',D:'Δ',G:'Γ',L:'Λ',X:'•'}[b])+'</span>'}
+
+// ---------- v1.4: ΔΟΥΛΕΙΑ ΗΜΕΡΑΣ / ΚΤΙΡΙΑ → ΟΡΟΦΟΙ → ΑΙΘΟΥΣΕΣ ----------
+var MODES={visit:{n:'Επιθεώρηση',ic:'🔍'},task:{n:'Εργασία',ic:'🧰'},issue:{n:'Φθορές',ic:'🔴'},fw:{n:'Firmware iiyama',ic:'📟'},view:{n:'Προβολή',ic:'📋'}};
+var FLORD=['Υπόγειο','Ισόγειο','1ος','2ος','3ος','4ος'];
+function flIdx(f){var i=FLORD.indexOf(f);return i<0?99:i}
+function cmpFloor(a,b){return flIdx(a)-flIdx(b)||cmpStr(a,b)}
+var WK=null;function wk(){if(!WK){try{WK=JSON.parse(localStorage.getItem('ci_work')||'{}')}catch(e){WK={}}WK.m=WK.m||'visit';WK.tt=WK.tt||'upd';WK.fl=WK.fl||{}}return WK}
+function wkSave(){try{localStorage.setItem('ci_work',JSON.stringify(WK))}catch(e){}}
+function isToday(iso){return iso&&dayKey(iso)===dayKey(now())}
+function doneToday(r){var m=wk().m;if(m==='visit')return S.visits.some(function(v){return v.roomId===r.id&&isToday(v.date)});
+  if(m==='task')return S.tasks.some(function(t){return t.roomId===r.id&&t.type===wk().tt&&isToday(t.date)});
+  if(m==='issue')return S.issues.some(function(i){return i.roomId===r.id&&(isToday(i.created)||i.hist.some(function(h){return isToday(h.d)}))});
+  if(m==='fw')return isToday(r.fwDate);return false}
+function modeOk(r){return wk().m!=='fw'||sysOf(r).t==='iiyama'}
+function floorRooms(b,f){return roomsSorted(S.rooms.filter(function(r){return r.b===b&&r.active&&(r.floor||'—')===f}))}
+function modeLabel(){var m=wk().m;return MODES[m].n+(m==='task'?': '+TT[wk().tt].n:'')}
+function modeBar(){var c=cur(),t=modeLabel(),b=wk().b,f=b&&wk().fl[b];if(c.v==='bld'||(['visit','taskNew','issueNew'].indexOf(c.v)>=0&&wk().from)){if(b)t+=' · '+BLD[b].n+(f?' · '+f:'')}
+  return '<div id="mbar">'+ico(MODES[wk().m].ic)+'<span class="grow">'+esc(t)+'</span><button class="btn sm sec" data-a="modePick">Αλλαγή</button></div>'}
+function modeChips(){return '<div class="card"><b>Τι θα κάνω σήμερα;</b><div class="chips" style="margin-top:8px">'+Object.keys(MODES).map(function(k){return '<button class="chip'+(wk().m===k?' on':'')+'" data-a="modeSet" data-x="'+k+'">'+ico(MODES[k].ic)+' '+MODES[k].n+'</button>'}).join('')+'</div>'+
+  (wk().m==='task'?'<div class="chips" style="margin-top:8px">'+Object.keys(TT).filter(function(k){return k!=='chk'&&k!=='sys'}).map(function(k){return '<button class="chip'+(wk().tt===k?' on':'')+'" data-a="modeTT" data-x="'+k+'">'+ico(TT[k].ic)+' '+TT[k].n+'</button>'}).join('')+'</div>':'')+'</div>'}
+A.modeSet=function(e){wk().m=e.getAttribute('data-x');wkSave();closeOverlay();render()};
+A.modeTT=function(e){wk().tt=e.getAttribute('data-x');wkSave();closeOverlay();render()};
+A.modePick=function(){overlay(modeChips().replace('class="card"','')+'<div class="btns"><button class="btn sec" data-a="ovClose">OK</button></div>')};
+function bldTile(b){var rs=S.rooms.filter(function(r){return r.b===b&&r.active});if(!rs.length)return '';var bad=rs.filter(function(r){return roomState(r)==='bad'}).length,w=rs.filter(function(r){var s=roomState(r);return s==='warn'||s==='na'}).length,dn=rs.filter(doneToday).length;
+  return '<button class="tile b-'+b+' '+(bad?'st-bad':w?'st-warn':'st-ok')+'" style="min-height:150px" data-a="bldGo" data-x="'+b+'"><span class="ic">'+bldBadge(b)+'</span><span class="n">'+rs.length+'</span><span><span class="t" style="font-size:22px">'+BLD[b].n+'</span><br><span class="s">'+(bad?ico('alert','sm')+' '+bad+' με φθορά · ':'')+(w?ico('clock','sm')+' '+w+' για έλεγχο':'')+(!bad&&!w?'Όλα εντάξει':'')+(dn?' · ✓ '+dn+' σήμερα':'')+'</span></span></button>'}
+V.home=function(){
+  var od=overdue().length,oi=openIssues().length,upd=S.rooms.filter(function(r){var p=pcStatusFor(r);return r.active&&p&&p.updates&&p.updates.length}).length;
+  var h=modeChips()+'<div class="kpi k3">'+kpi('⏰',od,'Καθυστερημένες','overdue',od?'st-warn':'st-ok')+kpi('🔴',oi,'Ανοιχτές φθορές','issues',oi?'st-bad':'st-ok')+kpi('🔄',upd,'Με ενημερώσεις','updates',upd?'st-warn':'st-ok')+'</div>'+
+   '<div class="grid big">'+BORD.map(bldTile).join('')+'</div><p class="muted" style="text-align:center;margin-top:24px">'+APP+' v'+VER+' · © 2026 Nikos Koukounas</p>';
+  return {title:APP,html:h}};
+A.bldGo=function(e){var b=e.getAttribute('data-x');wk().b=b;wkSave();go('bld',{b:b})};
+V.bld=function(a){var b=a.b,fl=floorsOf(b);var f=wk().fl[b];if(fl.indexOf(f)<0)f=fl[0];wk().b=b;wk().fl[b]=f;wkSave();
+  var h='<div class="tabs">'+fl.map(function(x){var rs=floorRooms(b,x),dn=rs.filter(doneToday).length;return '<button class="tab'+(x===f?' on':'')+'" data-a="flGo" data-x="'+esc(x)+'">'+esc(x==='—'?'Χωρίς όροφο':x)+' <small>'+(dn?dn+'/':'')+rs.length+'</small></button>'}).join('')+'</div>';
+  var rs=f?floorRooms(b,f):[];h+=rs.length?'<div class="grid">'+rs.map(workTile).join('')+'</div>':'<div class="empty">Δεν υπάρχουν αίθουσες.</div>';
+  h+='<div class="btns"><button class="btn sec" data-a="roomAdd" data-x="'+b+'">'+ico('plus')+' Νέα αίθουσα</button></div>';
+  return {title:BLD[b].n,html:h}};
+A.flGo=function(e){var b=cur().a.b;wk().fl[b]=e.getAttribute('data-x');wkSave();render()};
+function workTile(r){var st=roomState(r),v=lastVisit(r.id),d=v?daysSince(v.date):null,oi=openIssues(r.id).length,dn=doneToday(r),ok=modeOk(r),m=wk().m;
+  var sub=m==='fw'?(ok?'Firmware: '+(r.fw||'—')+(fwState(r)==='warn'?' ⚠':''):'όχι iiyama'):m==='issue'?(oi?oi+' ανοιχτές φθορές':'Καμία φθορά'):(v?(d<1?'Έλεγχος σήμερα':d==1?'Έλεγχος χθες':'Έλεγχος πριν '+d+' ημ.'):'Χωρίς επιθεώρηση')+(oi?' · '+oi+' φθορ.':'');
+  return '<div class="wt"><button class="tile st-'+st+(dn?' done':'')+'" data-a="work" data-x="'+r.id+'"'+(ok?'':' style="opacity:.4"')+'><span class="ic">'+(dn?ico('check','c-ok'):'<span class="sd '+st+'"></span>')+'</span><span><span class="t">'+(isLab(r)?ico('flask','sm'):'')+esc(r.code)+'</span>'+(r.name?'<br><span class="s">'+esc(r.name)+'</span>':'')+'<br><span class="s">'+esc(sub)+'</span></span></button><button class="info" data-a="room" data-x="'+r.id+'" title="Καρτέλα αίθουσας">'+ico('info')+'</button></div>'}
+function modeAction(r,from){var m=wk().m;wk().from=from||'';
+  if(m==='view')return go('room',{id:r.id});
+  if(!modeOk(r)){toast('Η '+r.code+' δεν έχει iiyama');return}
+  if(m==='visit')return go('visit',{rid:r.id,kind:'routine'});
+  if(m==='task')return go('taskNew',{rid:r.id,type:wk().tt});
+  if(m==='issue')return openIssues(r.id).length?go('issues',{rid:r.id}):go('issueNew',{rid:r.id});
+  if(m==='fw'){A.fwSet({getAttribute:function(){return r.id}});return}}
+A.work=function(e){modeAction(room(e.getAttribute('data-x')),'bld')};
+// μετά την αποθήκευση: επόμενη αίθουσα στον ίδιο όροφο
+function nextRoom(r){var l=floorRooms(r.b,r.floor||'—').filter(modeOk),i=l.indexOf(r);for(var k=1;k<=l.length;k++){var x=l[(i+k)%l.length];if(x!==r&&!doneToday(x))return x}return null}
+function afterSave(rid,msg,noPop){if(!noPop)STACK.pop();var r=room(rid),fromBld=wk().from==='bld';wk().from='';render();if(!r||!fromBld)return;var n=nextRoom(r);
+  overlay('<h3>'+ico('check','c-ok')+' '+esc(msg||'Αποθηκεύτηκε')+' · '+esc(r.code)+'</h3>'+(n?'<p class="muted">Επόμενη αίθουσα στον όροφο '+esc(r.floor||'—')+'</p><div class="btns"><button class="btn ok" data-a="nextGo" data-x="'+n.id+'">Επόμενη: '+esc(n.code)+'</button><button class="btn sec" data-a="ovClose">Πίσω στον όροφο</button></div>':'<p>Ολοκληρώθηκαν όλες οι αίθουσες του ορόφου για σήμερα. 👍</p><div class="btns"><button class="btn" data-a="ovClose">OK</button></div>'))}
+A.nextGo=function(e){closeOverlay();modeAction(room(e.getAttribute('data-x')),'bld')};
+// περισσότερα
+V.more=function(){return {title:'Περισσότερα',html:'<div class="grid big">'+
+   tile('🏫','Όλες οι αίθουσες','Αναζήτηση, νέα αίθουσα, QR','nav','buildings')+
+   tile('🧪','Εργαστήρια',S.rooms.filter(isLab).map(function(r){return r.code}).join(' · ')||'—','nav','labs')+
+   tile('🧰','Μαζική εργασία','Σε πολλές αίθουσες μαζί','nav','taskNew')+
+   tile('🗓️','Ημερολόγιο','Όλες οι καταγραφές','nav','log')+
+   tile('📄','Αναφορές','Μηνιαία και άλλες, PDF','nav','reports')+
+   tile('🔋','Μπαταρίες & ανταλλακτικά','Ιστορικό κατανάλωσης','nav','consum')+
+   tile('🖥️','Ευρήματα Inventory',(function(n){return n?n+' αίθουσες με σημαντικά ευρήματα':'Κανένα σημαντικό εύρημα'})(invRooms().length),'nav','invFind',invRooms().length?'st-warn':'')+
+   tile('📟','Firmware iiyama',(function(l){var o=l.filter(function(r){return fwState(r)!=='ok'}).length;return l.length+' αίθουσες'+(o?' · '+o+' χωρίς την τελευταία':'')})(fwRooms()),'nav','fw',fwRooms().some(function(r){return fwState(r)!=='ok'})?'st-warn':'')+
+   tile('🖼️','Φωτογραφίες','Άλμπουμ ανά αίθουσα & ημέρα','nav','photos')+
+   tile('⚙️','Ρυθμίσεις','Λίστες, cloud, Inventory, αντίγραφα','nav','settings')+'</div>'}};
+function bottomBar(){var oi=openIssues().length,v=cur().v;function b(ic,t,act,on,badge){return '<button class="'+(on?'on':'')+'" data-a="'+act+'">'+'<span class="bi">'+ico(ic)+(badge?'<i>'+badge+'</i>':'')+'</span><span>'+t+'</span></button>'}
+  return b('🏠','Αρχική','bbHome',v==='home'||v==='bld')+b('▣','QR','scan',false)+b('🔴','Φθορές','bbIssues',v==='issues'||v==='issue',oi||'')+b('☰','Περισσότερα','bbMore',v==='more')}
+A.bbHome=function(){home()};A.bbIssues=function(){STACK=[{v:'home',a:{}},{v:'issues',a:{}}];render()};A.bbMore=function(){STACK=[{v:'home',a:{}},{v:'more',a:{}}];render()};
+
 // ---------- CLOUD ----------
 var syncT=null,syncing=false;
-function setSyncLbl(t){var b=$('#sync');if(b)b.textContent=t}
+function setSyncLbl(t){var b=$('#sync');if(b)b.innerHTML=ico('cloud')+'<small>'+esc(String(t).replace(/^☁\s*/,''))+'</small>'}
 function scheduleSync(){clearTimeout(syncT);syncT=setTimeout(function(){syncNow(true)},4000)}
 function api(op,body){var s=S.settings;if(!s.cloudUrl)return Promise.reject(new Error('Δεν έχει οριστεί cloud'));
   var payload=JSON.stringify(Object.assign({op:op,key:s.cloudKey,app:'ClassInspection',ver:VER},body||{}));
@@ -671,7 +763,7 @@ A.visitSave=function(){syncVisitDraft();var d=cur().a.draft;if(d.kind==='extra'&
   if(mk)v.items.forEach(function(it){if(it.s!=='bad')return;var dup=S.issues.some(function(i){return i.roomId===v.roomId&&i.status!=='closed'&&i.chk===it.k});if(dup)return;
     S.issues.push(touch({id:uid('i'),roomId:v.roomId,created:v.date,title:it.l+(it.n?': '+it.n:''),equip:'',prio:'normal',details:it.n,status:'open',chk:it.k,fromVisit:v.id,photos:v.photos.slice(),hist:[{d:v.date,s:'open',n:'Από '+(v.kind==='extra'?'έκτακτη επίσκεψη':'επιθεώρηση')}]}));n++});
   if(v.items.some(function(i){return i.k==='upd'&&i.s==='ok'})){var r=room(v.roomId),k=r&&r.pc&&r.pc.toUpperCase();if(k&&S.pcstatus[k]){S.pcstatus[k].seenOk=v.date}}
-  save();toast('💾 Αποθηκεύτηκε'+(n?' · '+n+' νέες εκκρεμότητες':''));STACK.pop();render()};
+  save();toast('💾 Αποθηκεύτηκε'+(n?' · '+n+' νέες εκκρεμότητες':''));afterSave(v.roomId,'Επιθεώρηση αποθηκεύτηκε')};
 A.taskRoom=function(e){go('taskNew',{rid:e.getAttribute('data-x')})};
 A.tType=function(e){syncTaskDraft();cur().a.draft.type=e.getAttribute('data-x');render()};
 A.tPick=function(){syncTaskDraft();go('pickRooms',{target:cur().a.draft})};
@@ -685,11 +777,11 @@ A.taskSave=function(){syncTaskDraft();var d=cur().a.draft;if(!d.rooms.length){to
   d.rooms.forEach(function(rid,ix){var t=touch({id:uid('t'),roomId:rid,type:d.type,date:d.date,title:d.title,details:d.details,programs:d.programs.slice(),cons:ix===0||!batch?d.cons:[],photos:ix===0||!batch?d.photos:[],batch:batch});S.tasks.push(t);
     if(d.type==='inst'||d.type==='upd'){var r=room(rid);d.programs.forEach(function(p){addProgram(r,p,'',d.type==='inst'?'task':'task',d.date)})}});
   if(batch&&d.cons.length)toast('Η κατανάλωση καταγράφηκε μία φορά (στην πρώτη αίθουσα)');
-  save();toast('💾 Καταγράφηκαν '+d.rooms.length+' εργασίες');STACK.pop();render()};
+  save();toast('💾 Καταγράφηκαν '+d.rooms.length+' εργασίες');if(d.rooms.length===1)afterSave(d.rooms[0],'Εργασία καταγράφηκε');else{STACK.pop();render()}};
 A.issueNew=function(e){go('issueNew',{rid:e.getAttribute('data-x')})};
 A.iEq=function(e){syncIssueDraft();cur().a.draft.equip=e.getAttribute('data-x');render()};
 A.iPr=function(e){syncIssueDraft();cur().a.draft.prio=e.getAttribute('data-x');render()};
-A.issueSave=function(){syncIssueDraft();var d=cur().a.draft;if(!d.title){toast('Γράψε τίτλο');return}var t=now();S.issues.push(touch({id:uid('i'),roomId:d.roomId,created:t,title:d.title,equip:d.equip,prio:d.prio,details:d.details,status:'open',photos:d.photos,hist:[{d:t,s:'open',n:'Καταγραφή'}]}));save();toast('💾 Καταγράφηκε');STACK.pop();render()};
+A.issueSave=function(){syncIssueDraft();var d=cur().a.draft;if(!d.title){toast('Γράψε τίτλο');return}var t=now();S.issues.push(touch({id:uid('i'),roomId:d.roomId,created:t,title:d.title,equip:d.equip,prio:d.prio,details:d.details,status:'open',photos:d.photos,hist:[{d:t,s:'open',n:'Καταγραφή'}]}));save();toast('💾 Καταγράφηκε');afterSave(d.roomId,'Φθορά καταγράφηκε')};
 A.issue=function(e){go('issue',{x:e.getAttribute('data-x')})};
 A.iSt=function(e){var p=e.getAttribute('data-x').split('|'),i=null;S.issues.forEach(function(x){if(x.id===p[0])i=x});var st=p[1]||i.status,n=$('#inote').value.trim(),ph=readPhotos();if(!p[1]&&!n&&!ph.length){toast('Γράψε σημείωση');return}
   var t=now();i.hist.push({d:t,s:st,n:n||(st==='closed'?'Επιλύθηκε':st==='prog'?'Σε εξέλιξη':'Επαναφορά')});i.status=st;if(st==='closed')i.closed=t;i.photos=(i.photos||[]).concat(ph);touch(i);
@@ -737,8 +829,8 @@ document.addEventListener('click',function(ev){var e=ev.target.closest('[data-a]
 
 // ---------- εκκίνηση ----------
 function boot(){
-  document.body.innerHTML='<div id="top"><button class="tb hid" id="bBack" title="Πίσω">←</button><button class="tb hid" id="bHome" title="Αρχική">⌂</button><h1 id="ttl">'+APP+'</h1><button class="tb" id="sync" title="Συγχρονισμός">☁</button><button class="tb" id="bScan" title="Σάρωση QR">▣</button></div><main id="main"></main><div id="toast"></div><div id="printArea"></div>';
-  $('#bBack').onclick=back;$('#bHome').onclick=home;$('#bScan').onclick=qrScan;$('#sync').onclick=function(){if(S.settings.cloudUrl)syncNow();else go('setCloud')};
+  document.body.innerHTML='<div id="top"><button class="tb hid" id="bBack" title="Πίσω">'+ico('back')+'</button><button class="tb hid" id="bHome" title="Αρχική">'+ico('home')+'</button><img id="logo" src="'+LOGO+'" alt=""><h1 id="ttl">'+APP+'</h1><button class="tb" id="sync" title="Συγχρονισμός">☁</button></div><main id="main"></main><nav id="bbar"></nav><div id="toast"></div><div id="printArea"></div>';
+  $('#bBack').onclick=back;$('#bHome').onclick=home;$('#sync').onclick=function(){if(S.settings.cloudUrl)syncNow();else go('setCloud')};
   kvGet('state').then(function(st){
     if(!st){st=blank();seedRooms(st)}
     S=st;S.del=S.del||{};S.pcstatus=S.pcstatus||{};
@@ -755,5 +847,5 @@ function boot(){
   document.addEventListener('visibilitychange',function(){if(document.hidden&&S)kvPut('state',S)});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-window.__CI={get S(){return S},labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
+window.__CI={get S(){return S},wk:wk,labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
 })();
