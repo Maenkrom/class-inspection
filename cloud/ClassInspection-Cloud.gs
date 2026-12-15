@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.7
+ * Class Inspection — Cloud (Google Apps Script)  v1.7.1
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -12,6 +12,7 @@
  *   VERSIONS_ID    (προαιρετικό) id του φακέλου Drive «Εκδόσεις/Class Inspection» για αντίγραφο κάθε νέας έκδοσης
  *   INV_ID         (προαιρετικό) id του φακέλου Drive με τα αρχεία *_Pc.info του Inventory (προεπιλογή: ο φάκελος του anagennisi.it)
  *                  v1.7: για την ενημέρωση από QR ο λογαριασμός του script χρειάζεται δικαίωμα ΕΠΕΞΕΡΓΑΣΙΑΣ στον φάκελο.
+ *                  v1.7.1: QR από το Inventory (χωρίς έλεγχο ενημερώσεων)· δεν γράφει πάνω σε νεότερη καταγραφή.
  */
 var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
@@ -27,7 +28,7 @@ function setup() {
   msg.push(
     P.getProperty('KEY')
       ? '✓ KEY υπάρχει'
-      : '✗ Λείπει η ιδιότητα KEY (Project Settings → Script properties)'
+      : '✗ Λείπει η ιδιότητα KEY (Project Settings → Script properties)',
   );
   try {
     msg.push('✓ Φάκελος δεδομένων: ' + root_().getUrl());
@@ -44,7 +45,7 @@ function setup() {
     msg.push(
       /OWNER|EDIT|ORGANIZER/.test(acc)
         ? '✓ Inventory: δικαίωμα επεξεργασίας (ενημέρωση από QR)'
-        : '⚠ Inventory: μόνο ανάγνωση — για την ενημέρωση από QR δώσε δικαίωμα «Επεξεργαστή» στον λογαριασμό του script'
+        : '⚠ Inventory: μόνο ανάγνωση — για την ενημέρωση από QR δώσε δικαίωμα «Επεξεργαστή» στον λογαριασμό του script',
     );
   } catch (e) {
     msg.push('⚠ Inventory: δεν υπάρχει πρόσβαση στον φάκελο (' + e.message + ')');
@@ -66,7 +67,7 @@ function doGet() {
   return out_({
     ok: true,
     name: 'ClassInspection-Cloud',
-    time: new Date().toISOString()
+    time: new Date().toISOString(),
   });
 }
 
@@ -75,7 +76,7 @@ function doPost(e) {
     return out_({
       ok: false,
       error:
-        'Το doPost καλείται μόνο από την εφαρμογή. Για έλεγχο τρέξε τη συνάρτηση setup.'
+        'Το doPost καλείται μόνο από την εφαρμογή. Για έλεγχο τρέξε τη συνάρτηση setup.',
     });
   try {
     var q = JSON.parse(e.postData.contents);
@@ -84,7 +85,7 @@ function doPost(e) {
       return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.7' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.7.1' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -111,7 +112,7 @@ function doPost(e) {
 
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(
-    ContentService.MimeType.JSON
+    ContentService.MimeType.JSON,
   );
 }
 function root_() {
@@ -169,7 +170,7 @@ function sync_(inc) {
         tasks: [],
         issues: [],
         del: {},
-        settings: null
+        settings: null,
       });
     var del = cen.del || {};
     Object.keys(inc.del || {}).forEach(function (k) {
@@ -220,7 +221,7 @@ function photoPut_(q) {
   if (!f.getFilesByName(name).hasNext()) {
     var b64 = String(q.d).replace(/^data:image\/\w+;base64,/, '');
     var file = f.createFile(
-      Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name)
+      Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', name),
     );
     file.setDescription((q.roomId || '') + ' ' + (q.date || ''));
   }
@@ -231,7 +232,7 @@ function photoGet_(id) {
   if (!it.hasNext()) return { ok: true, d: null };
   return {
     ok: true,
-    d: 'data:image/jpeg;base64,' + Utilities.base64Encode(it.next().getBlob().getBytes())
+    d: 'data:image/jpeg;base64,' + Utilities.base64Encode(it.next().getBlob().getBytes()),
   };
 }
 
@@ -261,7 +262,7 @@ function pcStatus_(q) {
       date: now,
       updates: ups,
       sig: sig,
-      programs: q.programs ? q.programs.length : null
+      programs: q.programs ? q.programs.length : null,
     };
     writeJson_(r, 'pcstatus.json', all);
     var cen = readJson_(r, 'classinspection-KENTRIKO.json', null),
@@ -314,7 +315,7 @@ function pcStatus_(q) {
             cons: [],
             photos: [],
             auto: q.src || 'auto',
-            mt: now
+            mt: now,
           });
           logged = true;
         }
@@ -338,7 +339,7 @@ function pcStatus_(q) {
                 name: p.name,
                 ver: p.ver || '',
                 date: now,
-                src: 'mytools'
+                src: 'mytools',
               });
           });
           room.mt = now;
@@ -363,7 +364,7 @@ function inventory_(q) {
   } catch (e) {
     return {
       ok: false,
-      error: 'Δεν βρέθηκε ο φάκελος Inventory (INV_ID) ή δεν υπάρχει πρόσβαση'
+      error: 'Δεν βρέθηκε ο φάκελος Inventory (INV_ID) ή δεν υπάρχει πρόσβαση',
     };
   }
   var since = String(q.since || ''),
@@ -384,9 +385,9 @@ function inventory_(q) {
             f
               .getBlob()
               .getDataAsString('UTF-8')
-              .replace(/^\uFEFF+/, '')
-          )
-        )
+              .replace(/^\uFEFF+/, ''),
+          ),
+        ),
       );
     } catch (e) {}
     if (new Date() - started > 240000) break; // όριο χρόνου Apps Script
@@ -396,7 +397,7 @@ function inventory_(q) {
     time: started.toISOString(),
     files: n,
     recs: recs,
-    folder: folder.getName()
+    folder: folder.getName(),
   };
 }
 // ---------- v1.7: στοιχεία ΗΥ από QR (MyTools → tablet → εδώ) ----------
@@ -406,18 +407,20 @@ function pcQr_(q) {
   var d = q.data || {};
   if (!d.pc) return { ok: false, error: 'Χωρίς όνομα ΗΥ' };
   var st = { ok: false };
-  try {
-    st = pcStatus_({
-      pc: d.pc,
-      src: 'QR · ' + (d.src || ''),
-      updates: ((d.wu && d.wu.it) || []).map(function (u) {
-        return { title: u.t, kb: u.kb, kind: u.k };
-      }),
-      programs: (d.sw || []).map(function (p) {
-        return { name: p.n, ver: p.v };
-      })
-    });
-  } catch (e) {}
+  // v1.7.1: ενημερώσεις μόνο όταν ελέγχθηκαν (MyTools)· το Inventory δεν στέλνει wu
+  if (d.wu)
+    try {
+      st = pcStatus_({
+        pc: d.pc,
+        src: 'QR · ' + (d.src || ''),
+        updates: ((d.wu && d.wu.it) || []).map(function (u) {
+          return { title: u.t, kb: u.kb, kind: u.k };
+        }),
+        programs: (d.sw || []).map(function (p) {
+          return { name: p.n, ver: p.v };
+        }),
+      });
+    } catch (e) {}
   var inv;
   try {
     inv = invMerge_(d, q.room || {});
@@ -442,6 +445,14 @@ function invMerge_(d, room) {
     var t = file.getBlob().getDataAsString('UTF-8');
     bom = /^﻿/.test(t);
     x = JSON.parse(t.replace(/^﻿+/, ''));
+    // v1.7.1: μην γράφεις παλιότερα στοιχεία πάνω σε νεότερη καταγραφή
+    if (x.CollectedAt && d.t && String(x.CollectedAt) >= String(d.t))
+      return {
+        ok: true,
+        skipped: true,
+        file: name,
+        note: 'Το Inventory έχει ήδη ίδια ή νεότερη καταγραφή',
+      };
   } else {
     created = true;
     x = {
@@ -457,8 +468,8 @@ function invMerge_(d, room) {
         Room: room.code || '',
         Seat: '',
         AssetTag: '',
-        Notes: ''
-      }
+        Notes: '',
+      },
     };
   }
   var ch = [];
@@ -529,7 +540,7 @@ function invMerge_(d, room) {
           Model: m.mod,
           SizeInch: m.in || null,
           Interactive: !!m.int,
-          Active: true
+          Active: true,
         });
         ch.push('Νέα οθόνη: ' + [m.man, m.mod].join(' ').trim());
       }
@@ -549,7 +560,7 @@ function invMerge_(d, room) {
     });
   } else if (d.c)
     x.Volumes = [
-      { Drive: 'C:', SizeGB: d.c.gb, FreeGB: d.c.free, FreePct: d.c.pct, IsSystem: true }
+      { Drive: 'C:', SizeGB: d.c.gb, FreeGB: d.c.free, FreePct: d.c.pct, IsSystem: true },
     ];
   if (d.dsk && Array.isArray(x.Disks)) {
     d.dsk.forEach(function (k) {
@@ -589,7 +600,7 @@ function invMerge_(d, room) {
       .concat(
         d.is.map(function (i) {
           return { Level: i.l, Text: i.t };
-        })
+        }),
       );
   }
   var M = obj('Manual');
@@ -604,7 +615,7 @@ function invMerge_(d, room) {
   x.History.unshift({
     Date: x.CollectedAt,
     Changes: ch.length ? ch : ['Ενημέρωση από Class Inspection (QR) χωρίς αλλαγές'],
-    Source: 'Class Inspection QR'
+    Source: 'Class Inspection QR',
   });
   if (x.History.length > 40) x.History = x.History.slice(0, 40);
   var content = (bom ? '﻿' : '') + JSON.stringify(x, null, 1);
@@ -643,14 +654,14 @@ function invSlim_(x) {
       'LastHotfix',
       'LastHotfixDate',
       'DaysSince',
-      'PendingReboot'
+      'PendingReboot',
     ]),
     Issues: (x.Issues || []).map(function (i) {
       return pick(i, ['Level', 'Text']);
     }),
     Software: (x.Software || []).map(function (s) {
       return { Name: s.Name, Version: s.Version };
-    })
+    }),
   };
 }
 
@@ -661,10 +672,10 @@ function gh_(path, accept) {
     headers: {
       Authorization: 'Bearer ' + P.getProperty('GH_TOKEN'),
       Accept: accept || 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28'
+      'X-GitHub-Api-Version': '2022-11-28',
     },
     muteHttpExceptions: true,
-    followRedirects: true
+    followRedirects: true,
   });
   if (res.getResponseCode() >= 300) throw new Error('GitHub ' + res.getResponseCode());
   return res;
@@ -682,7 +693,7 @@ function latest_() {
     notes: j.body || '',
     assets: (j.assets || []).map(function (a) {
       return { id: a.id, name: a.name, url: a.url };
-    })
+    }),
   };
   cache.put('latest', JSON.stringify(rel), 900);
   return rel;
@@ -702,7 +713,7 @@ function update_(q) {
     ok: true,
     version: rel.version,
     notes: rel.notes,
-    hasAsset: !!assetFor_(rel, q.platform)
+    hasAsset: !!assetFor_(rel, q.platform),
   };
 }
 function download_(q) {
@@ -715,7 +726,7 @@ function download_(q) {
         'Maenkrom/class-inspection') +
       '/releases/assets/' +
       a.id,
-    'application/octet-stream'
+    'application/octet-stream',
   ).getContent();
   return { ok: true, name: a.name, b64: Utilities.base64Encode(bytes) };
 }
@@ -731,7 +742,7 @@ function mirror_(rel) {
     if (f.getFilesByName(a.name).hasNext()) return;
     var bytes = gh_(
       'repos/' + repo + '/releases/assets/' + a.id,
-      'application/octet-stream'
+      'application/octet-stream',
     ).getContent();
     f.createFile(Utilities.newBlob(bytes, 'application/octet-stream', a.name));
   });

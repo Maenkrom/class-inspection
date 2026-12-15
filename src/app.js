@@ -730,11 +730,12 @@ function pcqFeed(txt){var m=/^CI1:([A-Z0-9]{4}):(\d+):(\d+):([\s\S]*)$/.exec(txt
   var got=Object.keys(pcqParts.p).length;return {got:got,n:pcqParts.n,done:got>=pcqParts.n}}
 function pcqDecode(parts){var s='';for(var i=1;i<=parts.n;i++){if(parts.p[i]==null)return Promise.reject(new Error('Λείπει το QR '+i));s+=parts.p[i]}
   return inflateZ(b45dec(s)).then(function(t){var d=JSON.parse(t);if(!d||!d.pc)throw new Error('Άγνωστη μορφή δεδομένων');return d})}
-function pcqGuessRoom(d){var r=pcHome(d.pc);if(r)return r;var lb=labOfPc(d.pc);if(lb&&roomByCode(lb))return roomByCode(lb);return roomByCode(latinCode(d.pc))||roomByCode(d.pc)||null}
+function pcqGuessRoom(d){var r=pcHome(d.pc);if(r)return r;if(d.loc&&d.loc.r){var o={room:invRoomCode(d.loc.r,normB(d.loc.b||'',''),d.loc.s)};invFixLoc(o,d.pc);if(roomByCode(o.room))return roomByCode(o.room)}var lb=labOfPc(d.pc);if(lb&&roomByCode(lb))return roomByCode(lb);return roomByCode(latinCode(d.pc))||roomByCode(d.pc)||null}
 function pcqOld(r,pc){var o=null;(r&&r.inv&&r.inv.pcs||[]).forEach(function(p){if(p.pc.toUpperCase()===String(pc).toUpperCase())o=p});if(!o){var h=pcHome(pc);(h&&h.inv&&h.inv.pcs||[]).forEach(function(p){if(p.pc.toUpperCase()===String(pc).toUpperCase())o=p})}return o}
 function pcqMonTxt(m){return [m.man,m.mod].filter(Boolean).join(' ')+(m.in?' '+m.in+'″':'')}
 function pcqRec(d,r,old){old=old||{};var mons=(d.mon||[]).map(pcqMonTxt),dm=(d.mon||[]).filter(function(m){return m.int})[0];
-  var iss=(old.issues||[]).filter(function(i){return !PCQ_ISS.test(i.t)}).concat((d.is||[]).map(function(i){return {l:i.l||1,t:String(i.t||'')}}));
+  var inv=/^Inventory/i.test(d.src||''),iss=(old.issues||[]).filter(function(i){return !inv&&!PCQ_ISS.test(i.t)}).concat((d.is||[]).map(function(i){return {l:i.l||1,t:String(i.t||'')}}));
+  var sn={};iss=iss.filter(function(i){var k=String(i.t).toLowerCase();if(sn[k])return false;sn[k]=1;return true});
   return {pc:d.pc,lap:false,b:'',floor:'',room:r.code,roomRaw:'',seat:old.seat||'',note:old.note||'',spare:false,date:d.t||now(),
     model:(d.sys?[d.sys.man,d.sys.mod].filter(Boolean).join(' '):'')||old.model||'',cpu:d.cpu||old.cpu||'',ram:d.ram||old.ram||'',
     os:(d.os?[d.os.cap,d.os.dv].filter(Boolean).join(' '):'')||old.os||'',win11:d.w11||old.win11||'',disp:dm?pcqMonTxt(dm):(old.disp||''),mons:mons.length?mons:(old.mons||[]),
@@ -759,7 +760,7 @@ V.pcQr=function(a){var d=a.d;if(!d)return {html:'<div class="empty">—</div>'};
    ['Οθόνες',(d.mon||[]).map(function(m){return pcqMonTxt(m)+(m.int?' (διαδραστική)':'')}).join(', ')||'—'],['Αφή',d.tch>0?'ναι ('+d.tch+' σημεία)':'όχι'],
    ['Δίσκος C:',d.c?d.c.free+' / '+d.c.gb+' GB ελεύθερα ('+d.c.pct+'%)':'—'],['Προγράμματα',(d.sw||[]).length+'']];
   h+='<div class="card">'+rows.map(function(x){return '<div class="row" style="gap:10px;margin:3px 0"><span class="muted" style="min-width:190px">'+x[0]+'</span><b class="grow">'+esc(x[1]||'—')+'</b></div>'}).join('')+'</div>';
-  h+='<div class="card"><b>Σημαντικές ενημερώσεις που λείπουν: '+wu.length+'</b>'+(d.wu&&d.wu.chk?' <span class="muted">(έλεγχος MyTools '+esc(d.wu.chk)+')</span>':'')+(wu.length?'<div class="muted">'+wu.map(function(u){return esc(u.t)}).join('<br>')+'</div>':'')+'</div>';
+  h+=!d.wu?'<div class="card"><b>Σημαντικές ενημερώσεις που λείπουν:</b> <span class="muted">δεν ελέγχθηκαν (τα στοιχεία είναι από '+esc(d.src||'Inventory')+'· για έλεγχο χρησιμοποιήστε το MyTools)</span></div>':'<div class="card"><b>Σημαντικές ενημερώσεις που λείπουν: '+wu.length+'</b>'+(d.wu&&d.wu.chk?' <span class="muted">(έλεγχος MyTools '+esc(d.wu.chk)+')</span>':'')+(wu.length?'<div class="muted">'+wu.map(function(u){return esc(u.t)}).join('<br>')+'</div>':'')+'</div>';
   if((d.is||[]).length)h+='<div class="card" style="border-left:8px solid var(--warn)"><b>Ευρήματα</b><div>'+d.is.map(function(i){return '⚠ '+esc(i.t)}).join('<br>')+'</div><label class="row" style="margin-top:10px"><input type="checkbox" id="pqiss" checked style="width:26px;height:26px"> Να γίνουν εκκρεμότητες</label></div>';
   var ch=pcqDiff(d,old);h+='<div class="card"><b>Αλλαγές από την προηγούμενη καταγραφή</b><div class="muted">'+(ch.length?ch.map(esc).join('<br>'):'Καμία αλλαγή')+'</div></div>';
   h+='<div class="btns"><button class="btn ok" data-a="pcqSave">'+ico('save')+' Αποθήκευση στην αίθουσα</button><button class="btn sec" data-a="back">Άκυρο</button></div>'+
@@ -768,11 +769,11 @@ V.pcQr=function(a){var d=a.d;if(!d)return {html:'<div class="empty">—</div>'};
 A.pcqSave=function(){var c=cur(),d=c.a.d,rid=$('#pqroom').value,r=room(rid);if(!r){toast('Διάλεξε αίθουσα');return}
   var old=pcqOld(r,d.pc),ch=pcqDiff(d,old),rec=pcqRec(d,r,old),mk=$('#pqiss')?$('#pqiss').checked:false;
   invImportRecs([rec],'qr');r=room(rid)||r;
-  S.pcstatus=S.pcstatus||{};S.pcstatus[String(d.pc).toUpperCase()]={pc:d.pc,src:'QR · '+(d.src||''),date:d.t||now(),updates:((d.wu&&d.wu.it)||[]).map(function(u){return {title:u.t,kb:u.kb,kind:u.k}}),programs:(d.sw||[]).length};
+  S.pcstatus=S.pcstatus||{};if(d.wu)S.pcstatus[String(d.pc).toUpperCase()]={pc:d.pc,src:'QR · '+(d.src||''),date:d.t||now(),updates:((d.wu&&d.wu.it)||[]).map(function(u){return {title:u.t,kb:u.kb,kind:u.k}}),programs:(d.sw||[]).length};
   var n=0;if(mk)(d.is||[]).forEach(function(i){if(S.issues.some(function(x){return x.roomId===r.id&&x.status!=='closed'&&x.title===i.t&&x.equip===d.pc}))return;var t=now();
     S.issues.push(touch({id:uid('i'),roomId:r.id,created:t,title:i.t,equip:d.pc,prio:i.l>1?'high':'normal',details:'Από στοιχεία ΗΥ (QR)',status:'open',photos:[],hist:[{d:t,s:'open',n:'Από στοιχεία ΗΥ (QR)'}]}));n++});
   var wn=((d.wu&&d.wu.it)||[]).length;
-  S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'pcq',date:now(),title:'Στοιχεία ΗΥ '+d.pc+' (QR)',details:['Από '+(d.src||'MyTools')+' · '+fdt(d.t),'Σημαντικές ενημερώσεις που λείπουν: '+wn,'Προγράμματα: '+(d.sw||[]).length].concat(ch).join('\n'),programs:[],cons:[],photos:[]}));
+  S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'pcq',date:now(),title:'Στοιχεία ΗΥ '+d.pc+' (QR)',details:['Από '+(d.src||'MyTools')+' · '+fdt(d.t),'Σημαντικές ενημερώσεις που λείπουν: '+(d.wu?wn:'δεν ελέγχθηκαν'),'Προγράμματα: '+(d.sw||[]).length].concat(ch).join('\n'),programs:[],cons:[],photos:[]}));
   S.qrQ=(S.qrQ||[]).filter(function(x){return x.d.pc!==d.pc}).concat([{d:d,room:{code:r.code,b:r.b,floor:r.floor||''},at:now()}]);
   save();toast('💾 Αποθηκεύτηκε'+(n?' · '+n+' νέες εκκρεμότητες':''));STACK.pop();go('room',{id:r.id},true);if(S.settings.cloudUrl&&navigator.onLine)flushQr(true)};
 function flushQr(quiet){var q=(S.qrQ||[]).slice();if(!q.length||!S.settings.cloudUrl)return Promise.resolve(0);var ok=0,chain=Promise.resolve();
