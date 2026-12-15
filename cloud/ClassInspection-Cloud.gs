@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.3.2
+ * Class Inspection — Cloud (Google Apps Script)  v1.7
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -11,6 +11,7 @@
  *   GH_REPO        Maenkrom/class-inspection
  *   VERSIONS_ID    (προαιρετικό) id του φακέλου Drive «Εκδόσεις/Class Inspection» για αντίγραφο κάθε νέας έκδοσης
  *   INV_ID         (προαιρετικό) id του φακέλου Drive με τα αρχεία *_Pc.info του Inventory (προεπιλογή: ο φάκελος του anagennisi.it)
+ *                  v1.7: για την ενημέρωση από QR ο λογαριασμός του script χρειάζεται δικαίωμα ΕΠΕΞΕΡΓΑΣΙΑΣ στον φάκελο.
  */
 var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
@@ -36,6 +37,15 @@ function setup() {
   try {
     var f = DriveApp.getFolderById(P.getProperty('INV_ID') || INV_DEFAULT);
     msg.push('✓ Φάκελος Inventory: ' + f.getName());
+    var acc = '';
+    try {
+      acc = String(f.getAccess(Session.getEffectiveUser().getEmail()));
+    } catch (e2) {}
+    msg.push(
+      /OWNER|EDIT|ORGANIZER/.test(acc)
+        ? '✓ Inventory: δικαίωμα επεξεργασίας (ενημέρωση από QR)'
+        : '⚠ Inventory: μόνο ανάγνωση — για την ενημέρωση από QR δώσε δικαίωμα «Επεξεργαστή» στον λογαριασμό του script'
+    );
   } catch (e) {
     msg.push('⚠ Inventory: δεν υπάρχει πρόσβαση στον φάκελο (' + e.message + ')');
   }
@@ -74,7 +84,7 @@ function doPost(e) {
       return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.3.2' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.7' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -85,6 +95,8 @@ function doPost(e) {
         return out_(pcStatus_(q));
       case 'inventory':
         return out_(inventory_(q));
+      case 'pcqr':
+        return out_(pcQr_(q));
       case 'update':
         return out_(update_(q));
       case 'download':
@@ -386,6 +398,219 @@ function inventory_(q) {
     recs: recs,
     folder: folder.getName()
   };
+}
+// ---------- v1.7: στοιχεία ΗΥ από QR (MyTools → tablet → εδώ) ----------
+// 1) κατάσταση ενημερώσεων/προγραμμάτων όπως το pcstatus, 2) συγχώνευση στο <ΗΥ>_Pc.info του Inventory
+// (αλλάζουν μόνο τα πεδία που ήρθαν· Κτίριο/Αίθουσα/Θέση και τα υπόλοιπα μένουν ως έχουν).
+function pcQr_(q) {
+  var d = q.data || {};
+  if (!d.pc) return { ok: false, error: 'Χωρίς όνομα ΗΥ' };
+  var st = { ok: false };
+  try {
+    st = pcStatus_({
+      pc: d.pc,
+      src: 'QR · ' + (d.src || ''),
+      updates: ((d.wu && d.wu.it) || []).map(function (u) {
+        return { title: u.t, kb: u.kb, kind: u.k };
+      }),
+      programs: (d.sw || []).map(function (p) {
+        return { name: p.n, ver: p.v };
+      })
+    });
+  } catch (e) {}
+  var inv;
+  try {
+    inv = invMerge_(d, q.room || {});
+  } catch (e) {
+    inv = { ok: false, error: String((e && e.message) || e) };
+  }
+  return { ok: true, room: st.room || null, inv: inv };
+}
+var QR_ISSUE =
+  /^(Συσκευές με πρόβλημα|Σφάλματα δίσκου|Λίγος ελεύθερος χώρος|Διαδραστική οθόνη χωρίς λειτουργία αφής|Εκκρεμεί επανεκκίνηση)/;
+function invMerge_(d, room) {
+  var id = PropertiesService.getScriptProperties().getProperty('INV_ID') || INV_DEFAULT;
+  var folder = DriveApp.getFolderById(id);
+  var name = d.pc + '_Pc.info',
+    it = folder.getFilesByName(name),
+    file = it.hasNext() ? it.next() : null,
+    x,
+    bom = true,
+    created = false;
+  var BN = { N: 'Νηπιαγωγείο', D: 'Δημοτικό', G: 'Γυμνάσιο', L: 'Λύκειο' };
+  if (file) {
+    var t = file.getBlob().getDataAsString('UTF-8');
+    bom = /^﻿/.test(t);
+    x = JSON.parse(t.replace(/^﻿+/, ''));
+  } else {
+    created = true;
+    x = {
+      SchemaVersion: 1,
+      Name: d.pc,
+      Group: BN[room.b] || '',
+      Type: 'Desktop',
+      CollectedAt: '',
+      AppVersion: 'ClassInspection-QR',
+      Manual: {
+        Building: BN[room.b] || '',
+        Floor: room.floor || '',
+        Room: room.code || '',
+        Seat: '',
+        AssetTag: '',
+        Notes: ''
+      }
+    };
+  }
+  var ch = [];
+  function set(o, k, v, label) {
+    if (v === undefined || v === null || v === '') return;
+    if (String(o[k]) === String(v)) return;
+    if (label && o[k] !== undefined && o[k] !== null && o[k] !== '')
+      ch.push(label + ': ' + o[k] + ' → ' + v);
+    o[k] = v;
+  }
+  function obj(k) {
+    if (!x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) x[k] = {};
+    return x[k];
+  }
+  if (d.sys) {
+    set(obj('System'), 'Manufacturer', d.sys.man);
+    set(obj('System'), 'Model', d.sys.mod, 'Μοντέλο');
+  }
+  set(obj('CPU'), 'Name', d.cpu, 'CPU');
+  set(obj('Memory'), 'TotalGB', d.ram, 'RAM (GB)');
+  if (d.os) {
+    var OS = obj('OS');
+    var before = [OS.Caption, OS.DisplayVersion].join(' ').trim();
+    set(OS, 'Caption', d.os.cap);
+    set(OS, 'DisplayVersion', d.os.dv);
+    set(OS, 'Version', d.os.ver);
+    set(OS, 'Build', d.os.bld);
+    var after = [OS.Caption, OS.DisplayVersion].join(' ').trim();
+    if (before && before !== after) ch.push('Windows: ' + before + ' → ' + after);
+  }
+  if (d.upd) {
+    var U = obj('Updates');
+    set(U, 'LastHotfix', d.upd.kb, 'Τελευταία ενημέρωση');
+    set(U, 'LastHotfixDate', d.upd.d);
+    U.PendingReboot = !!d.upd.rb;
+    if (d.upd.d)
+      U.DaysSince =
+        Math.max(0, Math.floor((new Date(d.t) - new Date(d.upd.d)) / 864e5)) || 0;
+  }
+  if (d.w11) set(obj('Win11'), 'Verdict', d.w11);
+  if (d.boot) {
+    set(obj('Boot'), 'MedianSec', d.boot, 'Εκκίνηση (δευτ.)');
+    set(obj('Boot'), 'LastSec', d.boot);
+  }
+  if (d.net) {
+    var N = obj('Network');
+    set(N, 'GatewayPing', d.net.gw);
+    set(N, 'InternetDNS', d.net.dns);
+    set(N, 'PrimaryIPv4', d.net.ip, 'IPv4');
+  }
+  if (d.mon && d.mon.length) {
+    if (!Array.isArray(x.Monitors)) x.Monitors = [];
+    d.mon.forEach(function (m) {
+      var e = null;
+      x.Monitors.forEach(function (o) {
+        if (
+          o &&
+          String(o.Model || '').toUpperCase() === String(m.mod || '').toUpperCase()
+        )
+          e = o;
+      });
+      if (e) {
+        e.Interactive = !!m.int;
+        if (!e.SizeInch && m.in) e.SizeInch = m.in;
+      } else {
+        x.Monitors.push({
+          Manufacturer: m.man,
+          Model: m.mod,
+          SizeInch: m.in || null,
+          Interactive: !!m.int,
+          Active: true
+        });
+        ch.push('Νέα οθόνη: ' + [m.man, m.mod].join(' ').trim());
+      }
+    });
+  }
+  if (d.tch !== undefined) {
+    var T = obj('Touch');
+    set(T, 'Present', d.tch > 0, 'Αφή');
+    if (d.tch > 0) T.MaxTouches = d.tch;
+  }
+  if (d.c && Array.isArray(x.Volumes)) {
+    x.Volumes.forEach(function (v) {
+      if (v && v.Drive === 'C:') {
+        v.FreeGB = d.c.free;
+        v.FreePct = d.c.pct;
+      }
+    });
+  } else if (d.c)
+    x.Volumes = [
+      { Drive: 'C:', SizeGB: d.c.gb, FreeGB: d.c.free, FreePct: d.c.pct, IsSystem: true }
+    ];
+  if (d.dsk && Array.isArray(x.Disks)) {
+    d.dsk.forEach(function (k) {
+      x.Disks.forEach(function (o) {
+        if (o && String(o.Model || '').trim() === k.mod)
+          set(o, 'Health', k.h, 'Υγεία δίσκου');
+      });
+    });
+  }
+  if (d.sw && d.sw.length) {
+    if (!Array.isArray(x.Software)) x.Software = [];
+    var map = {},
+      add = 0,
+      upd = 0;
+    x.Software.forEach(function (s) {
+      if (s && s.Name) map[String(s.Name).toLowerCase()] = s;
+    });
+    d.sw.forEach(function (p) {
+      var e = map[String(p.n).toLowerCase()];
+      if (e) {
+        if (p.v && String(e.Version || '') !== p.v) {
+          e.Version = p.v;
+          upd++;
+        }
+      } else {
+        x.Software.push({ Name: p.n, Version: p.v });
+        add++;
+      }
+    });
+    if (add || upd) ch.push('Προγράμματα: +' + add + ' νέα, ' + upd + ' νέες εκδόσεις');
+  }
+  if (d.is) {
+    x.Issues = (Array.isArray(x.Issues) ? x.Issues : [])
+      .filter(function (i) {
+        return !(i && QR_ISSUE.test(String(i.Text || '')));
+      })
+      .concat(
+        d.is.map(function (i) {
+          return { Level: i.l, Text: i.t };
+        })
+      );
+  }
+  var M = obj('Manual');
+  if (!M.Room && room.code) {
+    M.Room = room.code;
+    if (!M.Building) M.Building = BN[room.b] || '';
+    if (!M.Floor) M.Floor = room.floor || '';
+  }
+  x.CollectedAt = d.t || new Date().toISOString().slice(0, 19);
+  x.ClassInspectionQR = { Date: d.t, Source: d.src || '' };
+  if (!Array.isArray(x.History)) x.History = [];
+  x.History.unshift({
+    Date: x.CollectedAt,
+    Changes: ch.length ? ch : ['Ενημέρωση από Class Inspection (QR) χωρίς αλλαγές'],
+    Source: 'Class Inspection QR'
+  });
+  if (x.History.length > 40) x.History = x.History.slice(0, 40);
+  var content = (bom ? '﻿' : '') + JSON.stringify(x, null, 1);
+  if (file) file.setContent(content);
+  else folder.createFile(name, content, MimeType.PLAIN_TEXT);
+  return { ok: true, created: created, changes: ch.length };
 }
 function invSlim_(x) {
   function pick(o, keys) {
