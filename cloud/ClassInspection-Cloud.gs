@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.3
+ * Class Inspection — Cloud (Google Apps Script)  v1.3.1
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -16,15 +16,31 @@ var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
 var INV_DEFAULT = '1UlMzz5_6MGEI-fTigWlpU69huXX4iJ3H';
 
+/**
+ * ΤΡΕΞΕ ΑΥΤΗ από τον editor (επιλογή «setup» → Εκτέλεση) μία φορά μετά από κάθε αλλαγή κώδικα.
+ * Δίνει τις άδειες και ελέγχει ρυθμίσεις. ΜΗΝ τρέχεις το doPost από τον editor: καλείται μόνο από την εφαρμογή.
+ */
+function setup() {
+  var P = PropertiesService.getScriptProperties(), msg = [];
+  msg.push(P.getProperty('KEY') ? '✓ KEY υπάρχει' : '✗ Λείπει η ιδιότητα KEY (Project Settings → Script properties)');
+  try { msg.push('✓ Φάκελος δεδομένων: ' + root_().getUrl()); } catch (e) { msg.push('✗ Drive: ' + e.message); }
+  try { var f = DriveApp.getFolderById(P.getProperty('INV_ID') || INV_DEFAULT); msg.push('✓ Φάκελος Inventory: ' + f.getName()); } catch (e) { msg.push('⚠ Inventory: δεν υπάρχει πρόσβαση στον φάκελο (' + e.message + ')'); }
+  if (P.getProperty('GH_TOKEN')) { try { msg.push('✓ GitHub: τελευταία έκδοση ' + latest_().version); } catch (e) { msg.push('⚠ GitHub: ' + e.message); } }
+  else msg.push('⚠ Λείπει το GH_TOKEN (χρειάζεται μόνο για αυτόματες ενημερώσεις)');
+  Logger.log(msg.join('\n'));
+  return msg.join('\n');
+}
+
 function doGet() { return out_({ ok: true, name: 'ClassInspection-Cloud', time: new Date().toISOString() }); }
 
 function doPost(e) {
+  if (!e || !e.postData) return out_({ ok: false, error: 'Το doPost καλείται μόνο από την εφαρμογή. Για έλεγχο τρέξε τη συνάρτηση setup.' });
   try {
     var q = JSON.parse(e.postData.contents);
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || q.key !== P.getProperty('KEY')) return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
-      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.3' });
+      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.3.1' });
       case 'sync': return out_(sync_(q.data || {}));
       case 'photo': return out_(photoPut_(q));
       case 'getphoto': return out_(photoGet_(q.id));
@@ -129,7 +145,6 @@ function pcStatus_(q) {
   } finally { lock.releaseLock(); }
 }
 
-// ---------- ενημερώσεις εφαρμογής από GitHub Releases ----------
 // ---------- Inventory (v1.2) ----------
 // Διαβάζει τα <ΗΥ>_Pc.info του Inventory (μόνο επιτραπέζιοι, όχι λάπτοπ) και επιστρέφει τα πεδία που χρειάζεται η εφαρμογή.
 function inventory_(q) {
@@ -141,7 +156,7 @@ function inventory_(q) {
     if (!/_pc\.info$/i.test(nm)) continue;
     n++;
     if (since && f.getLastUpdated().toISOString() <= since) continue;
-    try { recs.push(invSlim_(JSON.parse(f.getBlob().getDataAsString('UTF-8').replace(/^﻿/, '')))); } catch (e) { }
+    try { recs.push(invSlim_(JSON.parse(f.getBlob().getDataAsString('UTF-8').replace(/^\uFEFF+/, '')))); } catch (e) { }
     if (new Date() - started > 240000) break; // όριο χρόνου Apps Script
   }
   return { ok: true, time: started.toISOString(), files: n, recs: recs, folder: folder.getName() };
@@ -161,6 +176,7 @@ function invSlim_(x) {
   };
 }
 
+// ---------- ενημερώσεις εφαρμογής από GitHub Releases ----------
 function gh_(path, accept) {
   var P = PropertiesService.getScriptProperties();
   var res = UrlFetchApp.fetch('https://api.github.com/' + path, { headers: { Authorization: 'Bearer ' + P.getProperty('GH_TOKEN'), Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, muteHttpExceptions: true, followRedirects: true });
@@ -203,6 +219,6 @@ function mirror_(rel) {
   });
 }
 /** Τρέξε το μία φορά από τον editor για έλεγχο ρυθμίσεων. */
-function test() { Logger.log(JSON.stringify(latest_())); Logger.log(root_().getUrl()); }
+function test() { return setup(); }
 /** Προαιρετικό: χρονικό trigger (π.χ. ημερήσιο) για αντιγραφή νέων εκδόσεων στο Drive. */
 function mirrorDaily() { CacheService.getScriptCache().remove('latest'); mirror_(latest_()); }
