@@ -160,3 +160,4 @@ html{scroll-padding-bottom:110px;scroll-padding-top:80px}
 #sync{display:flex;align-items:center;gap:4px}#sync small{font-size:12px;font-weight:700}
 .btn .ico{width:20px;height:20px;margin-right:2px}
 #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+.lock{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid var(--gold);color:#5a3d00}.lock .btn{margin-top:6px}

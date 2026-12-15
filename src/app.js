@@ -54,7 +54,7 @@ function phDel(id){return tx('photos','readwrite',function(s){return s.delete(id
 function phKeys(){return tx('photos','readonly',function(s){return s.getAllKeys()})}
 
 var S=null; // κατάσταση
-function blank(){return {app:'ClassInspection',schema:4,rooms:[],visits:[],tasks:[],issues:[],del:{},pcstatus:{},
+function blank(){return {app:'ClassInspection',schema:5,rooms:[],visits:[],tasks:[],issues:[],del:{},pcstatus:{},
  settings:{periodDays:30,checklist:defChecklist(),consumables:['Μπαταρία AA','Μπαταρία AAA','Πληκτρολόγιο','Ποντίκι','Καλώδιο HDMI','Καλώδιο USB'],programs:['Microsoft Office','Google Chrome','Mozilla Firefox','Adobe Reader','VLC','GeoGebra','Scratch','Veyon','iiyama Note / Whiteboard'],
  reportHead:'ΕΚΠΑΙΔΕΥΤΙΚΗ ΑΝΑΓΕΝΝΗΣΗ — Τμήμα Πληροφορικής',reportSign:'Nikos Koukounas, Τεχνικός IT',cloudUrl:'',cloudKey:'',lastSync:'',autoSync:true,invAuto:true,invSince:'',invCheck:'',invLast:'',mt:''}}}
 function seedRooms(st){SEED.forEach(function(r){st.rooms.push(newRoom(r[0],r[1],guessFloor(r[0])||r[2]))});ensureLabs(st)}
@@ -130,7 +130,7 @@ function roomTile(r){var st=roomState(r),v=lastVisit(r.id),d=v?daysSince(v.date)
 
 V.room=function(a){var r=room(a.id);if(!r)return {html:'<div class="empty">Η αίθουσα δεν βρέθηκε.</div>'};
   var v=lastVisit(r.id),oi=openIssues(r.id),p=pcStatusFor(r);
-  var h='<div class="card b-'+r.b+'" style="border-left:8px solid var(--'+r.b+')"><div class="row"><div class="grow"><div style="font-size:24px;font-weight:700">'+esc(r.code)+(r.name?' <span class="muted">'+esc(r.name)+'</span>':'')+'</div><div class="muted">'+BLD[r.b].n+' · Όροφος '+esc(r.floor||'—')+' · ΗΥ: '+esc(r.pc||'—')+(isLab(r)?' · 🧪 Εργαστήριο, '+r.seats+' θέσεις':'')+'</div><div class="muted">Σύστημα: '+esc(sysTxt(sysOf(r)))+(sysOf(r).t&&!sysOf(r).ok?' <span class="tag warn">προς επιβεβαίωση</span>':'')+(sysOf(r).t==='iiyama'?' · Firmware: '+esc(r.fw||'—'):'')+'</div>'+
+  var h='<div class="card b-'+r.b+'" style="border-left:8px solid var(--'+r.b+')"><div class="row"><div class="grow"><div style="font-size:24px;font-weight:700">'+esc(r.code)+(r.name?' <span class="muted">'+esc(r.name)+'</span>':'')+'</div><div class="muted">'+BLD[r.b].n+' · Όροφος '+esc(r.floor||'—')+(r.locLock?' 🔒':'')+' <button class="btn sm sec" data-a="locEdit" data-x="'+r.id+'">'+ico('edit')+' Θέση</button> · ΗΥ: '+esc(r.pc||'—')+(isLab(r)?' · 🧪 Εργαστήριο, '+r.seats+' θέσεις':'')+'</div><div class="muted">Σύστημα: '+esc(sysTxt(sysOf(r)))+(sysOf(r).t&&!sysOf(r).ok?' <span class="tag warn">προς επιβεβαίωση</span>':'')+(sysOf(r).t==='iiyama'?' · Firmware: '+esc(r.fw||'—'):'')+'</div>'+
    '<div class="muted">Τελευταία επιθεώρηση: '+(v?fdt(v.date)+' ('+daysSince(v.date)+' ημ.)':'—')+' · Περίοδος: '+periodOf(r)+' ημ.</div></div></div></div>';
   if(p&&p.updates&&p.updates.length)h+='<div class="card" style="border-left:8px solid var(--warn)"><b>🔄 Διαθέσιμες σημαντικές ενημερώσεις ('+esc(p.src||'')+', '+fdt(p.date)+')</b><div class="muted">'+p.updates.map(function(u){return esc(u.title||u)}).join('<br>')+'</div></div>';
   h+='<div class="grid big">'+
@@ -152,11 +152,14 @@ V.room=function(a){var r=room(a.id);if(!r)return {html:'<div class="empty">Η α
   if(eq.length)h+='<h2>Εξοπλισμός</h2><div class="card">'+eq.map(function(x){return '<div><span class="muted">'+x[0]+':</span> '+esc(x[1])+'</div>'}).join('')+'</div>';
   return {title:r.code,html:h.replace(/data-x="roomEdit"/,'data-x="roomEdit" data-y="'+r.id+'"').replace(/data-x="programs"/,'data-x="programs" data-y="'+r.id+'"').replace(/data-x="pcs"/,'data-x="pcs" data-y="'+r.id+'"').replace(/data-x="sysEdit"/,'data-x="sysEdit" data-y="'+r.id+'"').replace(/data-x="roomLog"/,'data-x="roomLog" data-y="'+r.id+'"').replace(/data-x="photos"/,'data-x="photos" data-y="'+r.id+'"')}};
 
+var FLOPT=['Υπόγειο','Ισόγειο','1ος','2ος','3ος',''];
+function locNote(r){var l=codeLoc(r.code);if(r.locLock)return '<div class="lock">🔒 Η θέση ορίστηκε χειροκίνητα και δεν αλλάζει σε νέα εισαγωγή από το Inventory.'+(l?' <button class="btn sm sec" data-a="locAuto" data-x="'+r.id+'">Αυτόματα από τον κωδικό ('+BLD[l.b].n+' · '+l.floor+')</button>':'')+'</div>';
+  return '<div class="muted" style="margin-top:6px">Αυτόματα από τον κωδικό: Λ/L Λύκειο, Δ/D Δημοτικό, Γ/G Γυμνάσιο, Ν Νηπιαγωγείο · 1ο ψηφίο: 0 Υπόγειο, 1 Ισόγειο, 2 1ος όροφος. Αν αλλάξεις κτίριο ή όροφο, η επιλογή σου κρατιέται.</div>'}
 V.roomEdit=function(a){var r=a.y?room(a.y):null,isNew=!r;if(isNew){r=a.draft||(a.draft=newRoom('',a.b||'D',''))}
   var bo=BORD.map(function(b){return '<option value="'+b+'"'+(r.b===b?' selected':'')+'>'+BLD[b].n+'</option>'}).join('');
   function f(k,l,ph){return '<label class="f">'+l+'</label><input class="in" data-k="'+k+'" value="'+esc(r[k])+'" placeholder="'+esc(ph||'')+'">'}
   var h='<div class="card">'+f('code','Κωδικός αίθουσας *','π.χ. Γ101')+f('name','Όνομα / περιγραφή','π.χ. Εργαστήριο Πληροφορικής')+
-   '<label class="f">Κτίριο</label><select class="in" data-k="b">'+bo+'</select>'+f('floor','Όροφος','π.χ. 1ος')+
+   '<label class="f">Κτίριο</label><select class="in" data-k="b">'+bo+'</select><label class="f">Όροφος</label><select class="in" data-k="floor">'+FLOPT.concat(r.floor&&FLOPT.indexOf(r.floor)<0?[r.floor]:[]).map(function(x){return '<option value="'+esc(x)+'"'+((r.floor||'')===x?' selected':'')+'>'+(x||'Χωρίς όροφο')+'</option>'}).join('')+'</select>'+locNote(r)+
    f('pc','Όνομα υπολογιστή','συνήθως ίδιο με την αίθουσα')+'<label class="f">Θέσεις ΗΥ (εργαστήριο: 1–30, 0 = απλή αίθουσα)</label><input class="in" type="number" min="0" max="30" data-k="seats" value="'+(r.seats||0)+'">'+'</div><div class="card">'+
    f('iiyama','Διαδραστικός (μοντέλο)','π.χ. iiyama PLT7514U 75″')+f('kb','Πληκτρολόγιο','ασύρματο (2×AAA) / ενσύρματο')+f('mouse','Ποντίκι','ασύρματο (1×AA) / ενσύρματο')+
    f('speakers','Ηχεία','')+f('camera','Κάμερα','')+f('other','Άλλος εξοπλισμός','')+
@@ -418,9 +421,13 @@ function stamp(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)
 var BMAP={'Ν':'N','N':'N','ΝΗΠ':'N','Δ':'D','D':'D','ΔΗΜ':'D','Γ':'G','G':'G','ΓΥΜ':'G','Λ':'L','L':'L','ΛΥΚ':'L','Χ':'X','X':'X','ΑΛΛ':'X'};
 function normB(s,code){s=String(s||'').trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');if(s){for(var k in BMAP)if(s.indexOf(k)===0)return BMAP[k]}var c=String(code||'').trim().toUpperCase().charAt(0);return BMAP[c]||'X'}
 function guessFloor(code){var m=/(\d)\d\d/.exec(code||'');if(!m)return '';return m[1]==='0'?'Υπόγειο':m[1]==='1'?'Ισόγειο':(+m[1]-1)+'ος'}
+function codeLoc(code){var m=/^([ΔΓΛΝDGLN])\s*-?\s*(\d)\d\d(?!\d)/i.exec(String(code||'').trim());if(!m)return null;return {b:LATB[m[1].toUpperCase()],floor:guessFloor(m[2]+'00')}}
+function fixLoc(r){if(!r||r.locLock)return false;var l=codeLoc(r.code),ch=false;if(!l)return false;if(l.b&&r.b!==l.b){r.b=l.b;ch=true}if(r.floor!==l.floor){r.floor=l.floor;ch=true}return ch}
+function fixAllLoc(){var n=0;S.rooms.forEach(function(r){var f=r.floor?normFloor(r.floor):'',c=false;if(f!==(r.floor||'')){r.floor=f;c=true}if(fixLoc(r))c=true;if(c){touch(r);n++}});return n}
+function invFixLoc(o,pc){var lc=latinCode(pc),d=(/\d{3}/.exec(o.room)||[''])[0];if(lc&&d&&lc.slice(1,4)===d&&/^[^\d]?\d{3}[A-ZΑ-Ω]?$/.test(o.room))o.room=lc;var l=codeLoc(o.room);if(l){o.b=l.b;o.floor=l.floor}}
 function oldGuessFloor(code){var m=/(\d)\d\d/.exec(code||'');if(!m)return '';return m[1]==='0'?'Ισόγειο':m[1]+'ος'}
-function upsertRoom(code,b,floor,name){code=String(code||'').trim();if(!code)return 0;var r=roomByCode(code);if(r){if(b)r.b=b;if(floor)r.floor=floor;if(name)r.name=name;touch(r);return 0}
-  r=newRoom(code,b||normB('',code),floor||guessFloor(code));if(name)r.name=name;S.rooms.push(r);return 1}
+function upsertRoom(code,b,floor,name){code=String(code||'').trim();if(!code)return 0;var r=roomByCode(code);if(r){if(!r.locLock){if(b)r.b=b;if(floor)r.floor=normFloor(floor);fixLoc(r)}if(name)r.name=name;touch(r);return 0}
+  r=newRoom(code,b||normB('',code),normFloor(floor)||guessFloor(code));fixLoc(r);if(name)r.name=name;S.rooms.push(r);return 1}
 function importRoomsText(t){var n=0,u=0;t.split(/\r?\n/).forEach(function(line){if(!line.trim())return;var p=line.split(/[;\t]|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(function(x){return x.replace(/^"|"$/g,'').trim()});
   if(/^(κωδ|code|αιθ)/i.test(p[0]))return;var c=upsertRoom(p[0],p[1]?normB(p[1],p[0]):'',p[2],p[3]);c?n++:u++});save();return [n,u]}
 function importRoomsJson(o){var n=0,u=0,list=[];(function walk(x,depth){if(!x||depth>6)return;if(Array.isArray(x)){x.forEach(function(y){walk(y,depth+1)});return}if(typeof x!=='object')return;
@@ -444,11 +451,11 @@ function invRec(x){if(!x||typeof x!=='object'||typeof x.Name!=='string'||!(x.Man
   var disp=mons.filter(function(d){return d.Interactive})[0]||null;
   var issues=(x.Issues||[]).map(function(i){return {l:i.Level||1,t:String(i.Text||'')}}).filter(function(i){return i.t});
   var seen={},progs=[];(x.Software||[]).forEach(function(p){var n=String(p&&(p.Name||p.DisplayName)||'').trim();if(!n||PNOISE.test(n)||seen[n.toLowerCase()])return;seen[n.toLowerCase()]=1;progs.push({name:n,ver:String(p.Version||'')})});
-  return {pc:x.Name.trim(),lap:/laptop/i.test(x.Type||'')||/_Lap$/i.test(x.Name),b:b,floor:normFloor(m.Floor),room:invRoomCode(m.Room,b,m.Seat),roomRaw:String(m.Room||''),seat:String(m.Seat||'').trim(),note:String(m.Notes||'').trim(),
+  var o={pc:x.Name.trim(),lap:/laptop/i.test(x.Type||'')||/_Lap$/i.test(x.Name),b:b,floor:normFloor(m.Floor),room:invRoomCode(m.Room,b,m.Seat),roomRaw:String(m.Room||''),seat:String(m.Seat||'').trim(),note:String(m.Notes||'').trim(),
    spare:/spare|απόθεμα|ανταλλακτ/i.test((m.Seat||'')+' '+(m.Notes||'')),date:x.CollectedAt||'',
    model:([s.Manufacturer,s.Model].filter(function(v){return v&&String(v).trim()}).join(' ')||s.BaseBoard||'').trim(),cpu:(x.CPU||{}).Name||'',ram:(x.Memory||{}).TotalGB||'',
    os:[os.Caption,os.DisplayVersion].filter(Boolean).join(' '),win11:(x.Win11||{}).Verdict||'',disp:invDisp(disp),mons:mons.map(invDisp).filter(Boolean),touch:x.Touch?!!x.Touch.Present:null,
-   upd:{kb:u.LastHotfix||'',date:u.LastHotfixDate||'',reboot:!!u.PendingReboot},boot:(x.Boot||{}).MedianSec||null,net:x.Network?('gateway '+(x.Network.GatewayPing||'—')+' · internet '+(x.Network.InternetDNS||'—')):'',issues:issues,progs:progs}}
+   upd:{kb:u.LastHotfix||'',date:u.LastHotfixDate||'',reboot:!!u.PendingReboot},boot:(x.Boot||{}).MedianSec||null,net:x.Network?('gateway '+(x.Network.GatewayPing||'—')+' · internet '+(x.Network.InternetDNS||'—')):'',issues:issues,progs:progs};invFixLoc(o,o.pc);return o}
 function invParse(text){var recs=[];text=String(text||'').replace(/^﻿/,'');var o;try{o=JSON.parse(text)}catch(e){o=null}
   if(o){(function walk(x,d){if(!x||d>6)return;if(Array.isArray(x)){x.forEach(function(y){walk(y,d+1)});return}if(typeof x!=='object')return;var r=invRec(x);if(r){recs.push(r);return}
     var nm=x.ComputerName||x.computerName||x.PCName||x.Hostname||x.hostname||(x.System&&(x.System.ComputerName||x.System.Name));
@@ -467,7 +474,7 @@ function invImportRecs(recs,src){var st={total:recs.length,pcs:0,lap:0,spare:0,m
     if(!r&&x.room){r=newRoom(x.room,x.b||normB('',x.room),x.floor||guessFloor(x.room));r.auto=true;if(!/\d{3}/.test(x.room)&&x.note)r.name=x.note;S.rooms.push(r);st.newRooms.push(x.room)}
     if(!r){st.unmatched.push(x.pc);return}
     var old=pcHome(x.pc);if(old&&old!==r&&old.inv){old.inv.pcs=old.inv.pcs.filter(function(p){return p.pc.toUpperCase()!==x.pc.toUpperCase()});if(old.pc&&old.pc.toUpperCase()===x.pc.toUpperCase())old.pc='';touch(old);touched[old.id]=old;st.moved.push(x.pc+' → '+r.code)}
-    st.matched++;if(x.floor)r.floor=x.floor;if(x.b&&x.b!=='X'&&BLD[x.b])r.b=x.b;
+    st.matched++;if(!r.locLock){if(x.floor)r.floor=x.floor;if(x.b&&x.b!=='X'&&BLD[x.b])r.b=x.b;fixLoc(r)}
     if(x.legacy){if(!r.pc||r.pc===r.code)r.pc=x.pc;var dt=x.date&&!isNaN(new Date(x.date))?new Date(x.date).toISOString():now();x.progs.forEach(function(p){addProgram(r,p.name,p.ver,'inventory',dt);st.progs++});touch(r);return}
     r.inv=r.inv||{pcs:[]};var cur=null;r.inv.pcs.forEach(function(p){if(p.pc.toUpperCase()===x.pc.toUpperCase())cur=p});
     if(cur&&String(cur.date)>String(x.date))return;
@@ -717,7 +724,7 @@ function mergeState(remote){var del=Object.assign({},remote.del||{});Object.keys
   ['rooms','visits','tasks','issues'].forEach(function(k){S[k]=mergeArr(S[k],remote[k],del)});S.del=del;
   if(remote.settings&&String(remote.settings.mt||'')>String(S.settings.mt||'')){var keep={cloudUrl:S.settings.cloudUrl,cloudKey:S.settings.cloudKey,lastSync:S.settings.lastSync,autoSync:S.settings.autoSync,invSince:S.settings.invSince,invCheck:S.settings.invCheck};S.settings=Object.assign(remote.settings,keep)}}
 function syncNow(quiet){if(syncing||!S.settings.cloudUrl)return Promise.resolve();if(!navigator.onLine){setSyncLbl('⏳');return Promise.resolve()}syncing=true;setSyncLbl('⇅…');
-  return api('sync',{data:payloadData()}).then(function(j){mergeState(j.data||{});if(j.pcstatus)S.pcstatus=j.pcstatus;S.settings.lastSync=now();return kvPut('state',S)}).then(function(){setSyncLbl('☁ ✓');if(!quiet)toast('☁ Ο συγχρονισμός ολοκληρώθηκε');var c=cur();if(['home','buildings','rooms','room','issues','log','updates','overdue','invFind','pcs'].indexOf(c.v)>=0)render();return uploadPhotos(true)})
+  return api('sync',{data:payloadData()}).then(function(j){mergeState(j.data||{});fixAllLoc();if(j.pcstatus)S.pcstatus=j.pcstatus;S.settings.lastSync=now();return kvPut('state',S)}).then(function(){setSyncLbl('☁ ✓');if(!quiet)toast('☁ Ο συγχρονισμός ολοκληρώθηκε');var c=cur();if(['home','buildings','rooms','room','issues','log','updates','overdue','invFind','pcs'].indexOf(c.v)>=0)render();return uploadPhotos(true)})
    .catch(function(e){setSyncLbl('☁ ⚠');if(!quiet)toast('Συγχρονισμός: '+e.message,4000)}).then(function(){syncing=false})}
 function uploadPhotos(quiet){return phKeys().then(function(keys){var chain=Promise.resolve(),n=0;keys.forEach(function(id){chain=chain.then(function(){return phGet(id)}).then(function(p){if(!p||p.up)return;return api('photo',{id:id,d:p.d,roomId:p.roomId,date:p.date}).then(function(){p.up=true;n++;return phPut(id,p)})})});return chain.then(function(){if(!quiet)toast('📷 Ανέβηκαν '+n+' φωτογραφίες')})}).catch(function(e){if(!quiet)toast('Φωτογραφίες: '+e.message,4000)})}
 function cloudPhotoGet(id){return api('getphoto',{id:id}).then(function(j){if(j.d){phPut(id,{id:id,d:j.d,roomId:'',date:'',up:true});return j.d}}).catch(function(){return null})}
@@ -746,8 +753,11 @@ A.photo=function(){camOpen('photo')};
 A.photoFile=function(){pickFile('image/*',photoFromFile)};
 A.phRm=function(e){var id=e.getAttribute('data-x');ask('Αφαίρεση φωτογραφίας;',function(){var p=$('.ph[data-ph="'+id+'"]');if(p)p.remove();phDel(id)})};
 A.roomAdd=function(e){go('roomEdit',{b:e.getAttribute('data-x')||'D'})};
-A.roomSave=function(e){var id=e.getAttribute('data-x'),r=id?room(id):cur().a.draft;readForm(r);r.seats=Math.max(0,Math.min(30,r.seats||0));r.seatsUser=true;if(!r.code){toast('Συμπλήρωσε κωδικό αίθουσας');return}
+A.roomSave=function(e){var id=e.getAttribute('data-x'),r=id?room(id):cur().a.draft,ob=r.b,of=r.floor||'',oc=r.code;readForm(r);
+  if(r.b!==ob||(r.floor||'')!==of){var l=codeLoc(r.code);r.locLock=!(l&&l.b===r.b&&l.floor===r.floor)}else if(r.code!==oc)fixLoc(r);r.seats=Math.max(0,Math.min(30,r.seats||0));r.seatsUser=true;if(!r.code){toast('Συμπλήρωσε κωδικό αίθουσας');return}
   if(!id){var ex=roomByCode(r.code);if(ex){toast('Υπάρχει ήδη αίθουσα '+r.code);return}r.pc=r.pc||r.code;S.rooms.push(r)}touch(r);save();toast('💾 Αποθηκεύτηκε');if(id)back();else go('room',{id:r.id},true)};
+A.locEdit=function(e){go('roomEdit',{y:e.getAttribute('data-x')})};
+A.locAuto=function(e){var r=room(e.getAttribute('data-x'));r.locLock=false;fixLoc(r);touch(r);save();toast('Θέση: '+BLD[r.b].n+' · '+(r.floor||'—'));render()};
 A.roomDel=function(e){var id=e.getAttribute('data-x');ask('Διαγραφή της αίθουσας και όλου του ιστορικού της;',function(){['visits','tasks','issues'].forEach(function(k){S[k].filter(function(x){return x.roomId===id}).forEach(function(x){S.del[x.id]=now()});S[k]=S[k].filter(function(x){return x.roomId!==id})});delRec('rooms',id);home();go('buildings')},'Διαγραφή')};
 A.progAdd=function(e){var r=room(e.getAttribute('data-x')),n=$('#pn').value.trim();if(!n)return;addProgram(r,n,$('#pv').value.trim(),'manual');if(S.settings.programs.indexOf(n)<0){S.settings.programs.push(n);S.settings.mt=now()}save();render()};
 A.progDel=function(e){var p=e.getAttribute('data-x').split('|'),r=room(p[0]);r.programs=r.programs.filter(function(x){return x.name!==p[1]});touch(r);save();render()};
@@ -837,6 +847,7 @@ function boot(){
     if((S.schema||1)<2){var sd={};SEED.forEach(function(x){sd[x[0]]=x[2]});S.rooms.forEach(function(r){if(sd[r.code]!==undefined&&r.floor===sd[r.code]&&!r.inv){var g=guessFloor(r.code);if(g&&g!==r.floor){r.floor=g;touch(r)}}});S.schema=2}
     if(S.schema<3){var cl=S.settings.checklist;cl.forEach(function(c){if(c.k==='net'&&c.l==='Δίκτυο / Internet')c.l='Σύνδεση internet (ταχύτητα)'});defChecklist().forEach(function(c){if(!cl.some(function(x){return x.k===c.k}))cl.push(c)});S.settings.mt=now();S.rooms.forEach(sysApplyGuess);S.schema=3}
     if(S.schema<4){S.rooms.forEach(function(r){var ps=(r.inv&&r.inv.pcs)||[];if(ps.length&&ps.every(function(p){return labOfPc(p.pc)}))r.auto=true});ensureLabs(S);S.schema=4}
+    if(S.schema<5){fixAllLoc();S.schema=5}
     var b=blank().settings;Object.keys(b).forEach(function(k){if(S.settings[k]===undefined)S.settings[k]=b[k]});
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
     setSyncLbl(S.settings.cloudUrl?'☁':'☁ ✕');home();
@@ -847,5 +858,5 @@ function boot(){
   document.addEventListener('visibilitychange',function(){if(document.hidden&&S)kvPut('state',S)});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-window.__CI={get S(){return S},wk:wk,labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
+window.__CI={get S(){return S},save:save,codeLoc:codeLoc,wk:wk,labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
 })();
