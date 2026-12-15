@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.2
+ * Class Inspection — Cloud (Google Apps Script)  v1.3
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -24,7 +24,7 @@ function doPost(e) {
     var P = PropertiesService.getScriptProperties();
     if (!P.getProperty('KEY') || q.key !== P.getProperty('KEY')) return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
-      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.2' });
+      case 'ping': return out_({ ok: true, name: 'ClassInspection-Cloud v1.3' });
       case 'sync': return out_(sync_(q.data || {}));
       case 'photo': return out_(photoPut_(q));
       case 'getphoto': return out_(photoGet_(q.id));
@@ -154,7 +154,7 @@ function invSlim_(x) {
     System: pick(x.System, ['Manufacturer', 'Model', 'BaseBoard']), CPU: pick(x.CPU, ['Name']), Memory: pick(x.Memory, ['TotalGB']),
     OS: pick(x.OS, ['Caption', 'DisplayVersion']), Win11: pick(x.Win11, ['Verdict']),
     Monitors: (x.Monitors || []).map(function (m) { return pick(m, ['Manufacturer', 'Model', 'SizeInch', 'Interactive']); }),
-    Touch: pick(x.Touch, ['Present']),
+    Touch: pick(x.Touch, ['Present']), Boot: pick(x.Boot, ['MedianSec']), Network: pick(x.Network, ['GatewayPing', 'InternetDNS']),
     Updates: pick(x.Updates, ['LastHotfix', 'LastHotfixDate', 'DaysSince', 'PendingReboot']),
     Issues: (x.Issues || []).map(function (i) { return pick(i, ['Level', 'Text']); }),
     Software: (x.Software || []).map(function (s) { return { Name: s.Name, Version: s.Version }; })

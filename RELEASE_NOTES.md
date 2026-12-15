@@ -1,2 +1,2 @@
-Class Inspection v1.2 — εισαγωγή από το Inventory (αίθουσες, ΗΥ, διαδραστικός, ενημερώσεις, ευρήματα, προγράμματα) και αυτόματη ενημέρωση μέσω Apps Script v1.2.
+Class Inspection v1.3 — τύπος συστήματος ανά αίθουσα, έλεγχοι internet/ταχύτητας/projector, firmware iiyama, μηνιαία αναφορά, εργαστήρια με έλεγχο ανά θέση.
 © 2026 Nikos Koukounas. Δείτε το CHANGELOG_ClassInspection.txt.
