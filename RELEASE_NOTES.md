@@ -1,2 +1,2 @@
-Class Inspection v1.7.2 — πιο αξιόπιστη σάρωση πολλαπλών QR ΗΥ (αναγνώστης Android, «λείπουν»)· συνοδεύει MyTools v3.2.1 και Inventory v3.2.1.
+Class Inspection v1.8 — απομακρυσμένη σύνδεση RustDesk από την προβολή αίθουσας (κουμπί ανά ΗΥ, RustDesk ID από Inventory/MyTools/QR, «✏ ID»). Apps Script v1.8. Περιλαμβάνει τη διόρθωση σάρωσης QR της v1.7.3.
 © 2026 Nikos Koukounas. Δείτε το CHANGELOG_ClassInspection.txt.
