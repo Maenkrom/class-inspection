@@ -1,2 +1,2 @@
-Class Inspection v1.7.2 — πιο αξιόπιστη σάρωση πολλαπλών QR ΗΥ (αναγνώστης Android, «λείπουν»)· συνοδεύει MyTools v3.2.1 και Inventory v3.2.1.
+Class Inspection v1.7.3 — διόρθωση: η σάρωση QR δεν κολλάει πια στον αναγνώστη του Android (v1.7.2).
 © 2026 Nikos Koukounas. Δείτε το CHANGELOG_ClassInspection.txt.

@@ -329,19 +329,28 @@ function camStart(onFrame){if(camStream){camStream.getTracks().forEach(function(
 function camClose(){if(camStream){camStream.getTracks().forEach(function(t){t.stop()});camStream=null}var c=$('#cam');if(c)c.remove()}
 function camReview(on){var c=$('#cam');if(!c)return;$('canvas.frz',c).style.display=on?'block':'none';$('video',c).style.display=on?'none':'block';
   $('#camBar').innerHTML=on?'<button class="cb" data-a="camRetake">↺ Ξανά</button><button class="cb ok" data-a="camKeep">✓ Κράτησέ τη</button>':'<button class="cb" data-a="camClose">✓ Τέλος</button><button class="shot" data-a="camShot" title="Λήψη"></button><button class="cb" data-a="camFlip">🔄 Κάμερα</button>'}
-function qrScan(ctxRid){pcqParts=null;var bd=null;try{if(window.BarcodeDetector)bd=new BarcodeDetector({formats:['qr_code']})}catch(e){bd=null}
-  camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
+function qrScan(ctxRid){pcqParts=null;var bd=null;
+  // v1.8.1: ο αναγνώστης του Android είναι μόνο βοηθητικός (σε μερικά WebView δεν απαντά ποτέ)· κύριος ο jsQR σε κάθε καρέ
+  try{if(window.BarcodeDetector&&BarcodeDetector.getSupportedFormats)BarcodeDetector.getSupportedFormats().then(function(f){if(f&&f.indexOf('qr_code')>=0)bd=new BarcodeDetector({formats:['qr_code']})}).catch(function(){})}catch(e){bd=null}
+  camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true}),k=0;
+  try{var tr=camStream&&camStream.getVideoTracks()[0],cp=tr&&tr.getCapabilities?tr.getCapabilities():{};if(cp.focusMode&&cp.focusMode.indexOf('continuous')>=0)tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}catch(e){}
   if(ctxRid){var mm=$('#cam .msg');if(mm)mm.textContent='Στρέψε την κάμερα στα QR της οθόνης του ΗΥ (MyTools ή Inventory → «QR για Class Inspection»)'}
   function handle(txt){if(!txt)return false;
     if(/^CI1:/.test(txt)){var f=pcqFeed(txt),mg=$('#cam .msg');if(f&&mg)mg.textContent='ΗΥ: '+f.got+' από '+f.n+' QR'+(f.miss.length?' · λείπουν: '+f.miss.join(', '):'')+' — κράτα την κάμερα σταθερή';
       if(f&&f.done){var parts=pcqParts;camClose();if(NA&&NA.vibrate)NA.vibrate(60);pcqDecode(parts).then(function(d){go('pcQr',{d:d,rid:ctxRid||''})}).catch(function(e){toast('QR ΗΥ: '+e.message,5000)});return true}
       return false}
     var m=/^CI:R:(.+)$/.exec(txt),r=m?room(m[1]):roomByCode(txt);if(r){camClose();if(NA&&NA.vibrate)NA.vibrate(60);if(wk().m==='view')go('room',{id:r.id});else modeAction(r,'');return true}return false}
-  function viaJs(){var big=pcqParts||ctxRid,s=Math.min(1,(big?1920:800)/v.videoWidth);cv.width=v.videoWidth*s|0;cv.height=v.videoHeight*s|0;g.drawImage(v,0,0,cv.width,cv.height);
+  function viaJs(){var W=v.videoWidth,H=v.videoHeight,sx=0,sy=0,sw=W,sh=H;
+    if(k%2&&W>900){sw=W*0.6|0;sh=H*0.6|0;sx=(W-sw)/2|0;sy=(H-sh)/2|0}   // εναλλάξ: κέντρο σε πλήρη ανάλυση / όλο το καρέ
+    var sc=Math.min(1,1280/sw);cv.width=sw*sc|0;cv.height=sh*sc|0;g.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
     var res=window.jsQR&&jsQR(g.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});return res&&res.data}
-  var k=0;(function loop(){if(!camStream)return;if(!v.videoWidth){setTimeout(loop,150);return}
-    if(bd){bd.detect(v).then(function(l){var done=false;(l||[]).forEach(function(x){if(!done)done=handle(x.rawValue)});if(!done&&!(l||[]).length&&camStream&&(++k%4===0))done=handle(viaJs());if(!done)setTimeout(loop,60)}).catch(function(){bd=null;setTimeout(loop,60)});return}
-    if(!handle(viaJs()))setTimeout(loop,90)})()})}
+  function next(){setTimeout(loop,60)}
+  function loop(){if(!camStream)return;if(!v.videoWidth){setTimeout(loop,150);return}k++;
+    if(handle(viaJs()))return;
+    if(bd&&k%3===0){var done=false,to=setTimeout(function(){if(!done){done=true;bd=null;next()}},900);
+      bd.detect(v).then(function(l){if(done)return;done=true;clearTimeout(to);for(var i=0;i<(l||[]).length;i++)if(handle(l[i].rawValue))return;next()}).catch(function(){if(done)return;done=true;clearTimeout(to);bd=null;next()});return}
+    next()}
+  loop()})}
 
 // ---------- QR ετικέτες ----------
 function qrSvg(text,cell){var q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:cell||4,margin:2,scalable:true})}
