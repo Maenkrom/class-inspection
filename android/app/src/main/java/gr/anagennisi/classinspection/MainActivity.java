@@ -184,6 +184,22 @@ public class MainActivity extends Activity {
             }
         }
 
+        // v1.8: άνοιγμα άλλης εφαρμογής με σύνδεσμο (π.χ. rustdesk://connection/new/<ID>)
+        @JavascriptInterface
+        public String openUri(String uri) {
+            try {
+                if (uri == null || !uri.matches("^rustdesk://[A-Za-z0-9_/.-]{1,80}$")) return "bad";
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return "ok";
+            } catch (android.content.ActivityNotFoundException e) {
+                return "missing";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
         @JavascriptInterface
         public void vibrate(int ms) {
             try {

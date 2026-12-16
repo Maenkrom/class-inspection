@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.7.1
+ * Class Inspection — Cloud (Google Apps Script)  v1.8
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -13,6 +13,7 @@
  *   INV_ID         (προαιρετικό) id του φακέλου Drive με τα αρχεία *_Pc.info του Inventory (προεπιλογή: ο φάκελος του anagennisi.it)
  *                  v1.7: για την ενημέρωση από QR ο λογαριασμός του script χρειάζεται δικαίωμα ΕΠΕΞΕΡΓΑΣΙΑΣ στον φάκελο.
  *                  v1.7.1: QR από το Inventory (χωρίς έλεγχο ενημερώσεων)· δεν γράφει πάνω σε νεότερη καταγραφή.
+ *                  v1.8: RustDesk ID του ΗΥ (από MyTools, QR και Inventory) για απομακρυσμένη σύνδεση από το tablet.
  */
 var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
@@ -85,7 +86,7 @@ function doPost(e) {
       return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.7.1' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.8' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -263,6 +264,7 @@ function pcStatus_(q) {
       updates: ups,
       sig: sig,
       programs: q.programs ? q.programs.length : null,
+      rd: rdNorm_(q.rd) || (prev && prev.rd) || '',
     };
     writeJson_(r, 'pcstatus.json', all);
     var cen = readJson_(r, 'classinspection-KENTRIKO.json', null),
@@ -344,6 +346,15 @@ function pcStatus_(q) {
           });
           room.mt = now;
         }
+        // v1.8: RustDesk ID του ΗΥ στα στοιχεία της αίθουσας
+        var rdv = rdNorm_(q.rd);
+        if (rdv && room.inv && room.inv.pcs)
+          room.inv.pcs.forEach(function (p) {
+            if (String(p.pc).toUpperCase() === K && p.rd !== rdv) {
+              p.rd = rdv;
+              room.mt = now;
+            }
+          });
         cen.updated = now;
         writeJson_(r, 'classinspection-KENTRIKO.json', cen);
       }
@@ -413,6 +424,7 @@ function pcQr_(q) {
       st = pcStatus_({
         pc: d.pc,
         src: 'QR · ' + (d.src || ''),
+        rd: d.rd,
         updates: ((d.wu && d.wu.it) || []).map(function (u) {
           return { title: u.t, kb: u.kb, kind: u.k };
         }),
@@ -510,6 +522,12 @@ function invMerge_(d, room) {
         Math.max(0, Math.floor((new Date(d.t) - new Date(d.upd.d)) / 864e5)) || 0;
   }
   if (d.w11) set(obj('Win11'), 'Verdict', d.w11);
+  if (rdNorm_(d.rd)) {
+    var RD = obj('RustDesk');
+    RD.Installed = true;
+    set(RD, 'Id', rdNorm_(d.rd), 'RustDesk ID');
+    set(RD, 'IdSource', 'Class Inspection QR');
+  }
   if (d.boot) {
     set(obj('Boot'), 'MedianSec', d.boot, 'Εκκίνηση (δευτ.)');
     set(obj('Boot'), 'LastSec', d.boot);
@@ -623,6 +641,11 @@ function invMerge_(d, room) {
   else folder.createFile(name, content, MimeType.PLAIN_TEXT);
   return { ok: true, created: created, changes: ch.length };
 }
+// v1.8: έγκυρο RustDesk ID (ψηφία ή λατινικοί χαρακτήρες, 6–16)
+function rdNorm_(v) {
+  var t = String(v == null ? '' : v).replace(/\s/g,'');
+  return /^[A-Za-z0-9_-]{6,16}$/.test(t) ? t : '';
+}
 function invSlim_(x) {
   function pick(o, keys) {
     var r = {};
@@ -648,6 +671,7 @@ function invSlim_(x) {
       return pick(m, ['Manufacturer', 'Model', 'SizeInch', 'Interactive']);
     }),
     Touch: pick(x.Touch, ['Present']),
+    RustDesk: pick(x.RustDesk, ['Id']),
     Boot: pick(x.Boot, ['MedianSec']),
     Network: pick(x.Network, ['GatewayPing', 'InternetDNS']),
     Updates: pick(x.Updates, [
