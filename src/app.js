@@ -133,6 +133,7 @@ V.room=function(a){var r=room(a.id);if(!r)return {html:'<div class="empty">Η α
   var h='<div class="card b-'+r.b+'" style="border-left:8px solid var(--'+r.b+')"><div class="row"><div class="grow"><div style="font-size:24px;font-weight:700">'+esc(r.code)+(r.name?' <span class="muted">'+esc(r.name)+'</span>':'')+'</div><div class="muted">'+BLD[r.b].n+' · Όροφος '+esc(r.floor||'—')+(r.locLock?' 🔒':'')+' <button class="btn sm sec" data-a="locEdit" data-x="'+r.id+'">'+ico('edit')+' Θέση</button> · ΗΥ: '+esc(r.pc||'—')+(isLab(r)?' · 🧪 Εργαστήριο, '+r.seats+' θέσεις':'')+'</div><div class="muted">Σύστημα: '+esc(sysTxt(sysOf(r)))+(sysOf(r).t&&!sysOf(r).ok?' <span class="tag warn">προς επιβεβαίωση</span>':'')+(sysOf(r).t==='iiyama'?' · Firmware: '+esc(r.fw||'—'):'')+'</div>'+
    '<div class="muted">Τελευταία επιθεώρηση: '+(v?fdt(v.date)+' ('+daysSince(v.date)+' ημ.)':'—')+' · Περίοδος: '+periodOf(r)+' ημ.</div></div></div></div>';
   if(p&&p.updates&&p.updates.length)h+='<div class="card" style="border-left:8px solid var(--warn)"><b>🔄 Διαθέσιμες σημαντικές ενημερώσεις ('+esc(p.src||'')+', '+fdt(p.date)+')</b><div class="muted">'+p.updates.map(function(u){return esc(u.title||u)}).join('<br>')+'</div></div>';
+  h+=rdCard(r);
   h+='<div class="grid big">'+
    tile('✅','Επιθεώρηση','Τακτικός έλεγχος με λίστα','visit',r.id+'|routine','st-ok')+
    tile('⚡','Έκτακτη επίσκεψη','Με λόγο επίσκεψης','visit',r.id+'|extra','b-X')+
@@ -476,7 +477,7 @@ function invRec(x){if(!x||typeof x!=='object'||typeof x.Name!=='string'||!(x.Man
    spare:/spare|απόθεμα|ανταλλακτ/i.test((m.Seat||'')+' '+(m.Notes||'')),date:x.CollectedAt||'',
    model:([s.Manufacturer,s.Model].filter(function(v){return v&&String(v).trim()}).join(' ')||s.BaseBoard||'').trim(),cpu:(x.CPU||{}).Name||'',ram:(x.Memory||{}).TotalGB||'',
    os:[os.Caption,os.DisplayVersion].filter(Boolean).join(' '),win11:(x.Win11||{}).Verdict||'',disp:invDisp(disp),mons:mons.map(invDisp).filter(Boolean),touch:x.Touch?!!x.Touch.Present:null,
-   upd:{kb:u.LastHotfix||'',date:u.LastHotfixDate||'',reboot:!!u.PendingReboot},boot:(x.Boot||{}).MedianSec||null,net:x.Network?('gateway '+(x.Network.GatewayPing||'—')+' · internet '+(x.Network.InternetDNS||'—')):'',issues:issues,progs:progs};invFixLoc(o,o.pc);return o}
+   upd:{kb:u.LastHotfix||'',date:u.LastHotfixDate||'',reboot:!!u.PendingReboot},boot:(x.Boot||{}).MedianSec||null,rd:rdNorm((x.RustDesk||{}).Id),net:x.Network?('gateway '+(x.Network.GatewayPing||'—')+' · internet '+(x.Network.InternetDNS||'—')):'',issues:issues,progs:progs};invFixLoc(o,o.pc);return o}
 function invParse(text){var recs=[];text=String(text||'').replace(/^﻿/,'');var o;try{o=JSON.parse(text)}catch(e){o=null}
   if(o){(function walk(x,d){if(!x||d>6)return;if(Array.isArray(x)){x.forEach(function(y){walk(y,d+1)});return}if(typeof x!=='object')return;var r=invRec(x);if(r){recs.push(r);return}
     var nm=x.ComputerName||x.computerName||x.PCName||x.Hostname||x.hostname||(x.System&&(x.System.ComputerName||x.System.Name));
@@ -499,7 +500,7 @@ function invImportRecs(recs,src){var st={total:recs.length,pcs:0,lap:0,spare:0,m
     if(x.legacy){if(!r.pc||r.pc===r.code)r.pc=x.pc;var dt=x.date&&!isNaN(new Date(x.date))?new Date(x.date).toISOString():now();x.progs.forEach(function(p){addProgram(r,p.name,p.ver,'inventory',dt);st.progs++});touch(r);return}
     r.inv=r.inv||{pcs:[]};var cur=null;r.inv.pcs.forEach(function(p){if(p.pc.toUpperCase()===x.pc.toUpperCase())cur=p});
     if(cur&&String(cur.date)>String(x.date))return;
-    var rec={pc:x.pc,seat:x.seat,note:x.note,date:x.date,model:x.model,boot:x.boot||null,net:x.net||'',cpu:x.cpu,ram:x.ram,os:x.os,win11:x.win11,disp:x.disp,mons:x.mons,touch:x.touch,upd:x.upd,issues:x.issues,pn:x.progs.map(function(p){return p.name+'\t'+p.ver})};
+    var rec={pc:x.pc,seat:x.seat,note:x.note,date:x.date,model:x.model,boot:x.boot||null,net:x.net||'',cpu:x.cpu,ram:x.ram,os:x.os,win11:x.win11,disp:x.disp,mons:x.mons,touch:x.touch,upd:x.upd,issues:x.issues,pn:x.progs.map(function(p){return p.name+'\t'+p.ver}),rd:x.rd||(cur&&cur.rd)||''};
     if(cur)r.inv.pcs[r.inv.pcs.indexOf(cur)]=rec;else r.inv.pcs.push(rec);touched[r.id]=r});
   Object.keys(touched).forEach(function(id){var r=touched[id];if(!r.inv)return;var pcs=r.inv.pcs;pcs.sort(function(a,b){return (b.disp?1:0)-(a.disp?1:0)||cmpStr(a.pc,b.pc)});
     r.inv.date=pcs.reduce(function(m,p){return String(p.date)>m?String(p.date):m},'');r.inv.src=src||'';
@@ -521,9 +522,30 @@ function invRooms(){return roomsSorted(S.rooms.filter(function(r){return r.activ
 function pcLine(p){var a=updAge(p);return esc(p.model||'—')+(p.cpu?' · '+esc(p.cpu.replace(/\(R\)|\(TM\)|CPU|@.*$/g,'').replace(/\s+/g,' ').trim()):'')+(p.ram?' · '+p.ram+' GB':'')+'<br>'+esc(p.os||'')+(p.win11?' · Win11: '+esc(p.win11):'')+
   '<br>Τελευταία ενημέρωση: '+(p.upd&&p.upd.kb?esc(p.upd.kb)+' · '+fd(p.upd.date)+(a!=null?' ('+a+' ημ. πριν την καταγραφή)':''):'—')+(p.upd&&p.upd.reboot?' <span class="tag warn">εκκρεμεί επανεκκίνηση</span>':'')+
   (p.disp?'<br>Διαδραστικός: '+esc(p.disp)+(p.touch===false?' <span class="tag bad">χωρίς αφή</span>':''):'')+(p.mons&&p.mons.length&&!p.disp?'<br>Οθόνη: '+esc(p.mons.join(', ')):'')}
+// ---------- RustDesk (v1.8): απομακρυσμένη σύνδεση στον ΗΥ από το tablet ----------
+function rdNorm(v){var t=String(v==null?'':v).replace(/\s/g,'');return /^[A-Za-z0-9_-]{6,16}$/.test(t)?t:''}
+function rdFmt(v){var d=rdNorm(v);if(/^\d{9}$/.test(d))return d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6);if(/^\d{10}$/.test(d))return d.slice(0,1)+' '+d.slice(1,4)+' '+d.slice(4,7)+' '+d.slice(7);return d}
+function rdPcs(r){return ((r&&r.inv&&r.inv.pcs)||[]).filter(function(p){return p.rd})}
+function rdBtn(r,p,cls){return '<button class="btn sm '+(cls||'')+'" data-a="rdOpen" data-x="'+r.id+'" data-y="'+esc(p.pc)+'">🖧 '+esc(p.pc)+' <span style="opacity:.75;font-weight:400">'+esc(rdFmt(p.rd))+'</span></button>'}
+function rdRow(r,p){return '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">'+(p.rd?rdBtn(r,p):'<span class="muted">RustDesk: χωρίς ID</span>')+'<button class="btn sm sec" data-a="rdEdit" data-x="'+r.id+'" data-y="'+esc(p.pc)+'">✏ ID</button></div>'}
+function rdCard(r){var l=rdPcs(r);if(!l.length)return '';return '<div class="card"><b>🖧 Απομακρυσμένη σύνδεση (RustDesk)</b><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">'+l.map(function(p){return rdBtn(r,p)}).join('')+'</div><div class="muted" style="margin-top:6px">Ανοίγει την εφαρμογή RustDesk στο tablet με τον ΗΥ. Το ID αντιγράφεται και στο πρόχειρο.</div></div>'}
+function rdFind(rid,pc){var r=room(rid),f=null;((r&&r.inv&&r.inv.pcs)||[]).forEach(function(p){if(p.pc.toUpperCase()===String(pc).toUpperCase())f=p});return {r:r,p:f}}
+function rdCopy(t){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).catch(function(){});return}}catch(e){}
+  try{var x=document.createElement('textarea');x.value=t;x.style.position='fixed';x.style.opacity='0';document.body.appendChild(x);x.select();document.execCommand('copy');x.remove()}catch(e){}}
+A.rdOpen=function(e){var o=rdFind(e.getAttribute('data-x'),e.getAttribute('data-y'));if(!o.p||!o.p.rd){toast('Δεν υπάρχει RustDesk ID');return}
+  var id=rdNorm(o.p.rd),uri='rustdesk://connection/new/'+id;rdCopy(id);
+  var C=window.CIA;
+  if(C&&C.openUri){var res=String(C.openUri(uri));if(res==='ok'){toast('🖧 Άνοιγμα RustDesk για '+o.p.pc+' · ID '+rdFmt(id),3500);return}
+    overlay('<h3>Δεν βρέθηκε το RustDesk</h3><p>Εγκατάστησε στο tablet την εφαρμογή <b>RustDesk Remote Desktop</b> (Google Play, F-Droid ή GitHub) και ξαναπάτα το κουμπί.</p><p>Το ID <b>'+esc(rdFmt(id))+'</b> αντιγράφηκε στο πρόχειρο.</p><div class="btns"><button class="btn" data-a="ovClose">OK</button></div>');return}
+  toast('ID '+rdFmt(id)+' στο πρόχειρο · άνοιγμα RustDesk…',3500);location.href=uri};
+A.rdEdit=function(e){var rid=e.getAttribute('data-x'),pc=e.getAttribute('data-y'),o=rdFind(rid,pc);if(!o.p)return;
+  overlay('<h3>RustDesk ID · '+esc(pc)+'</h3><p class="muted">Συνήθως έρχεται μόνο του από το Inventory ή το MyTools. Γράψε το εδώ αν ο ΗΥ δεν το στέλνει (π.χ. παλιό RustDesk). Το βλέπεις στο RustDesk του ΗΥ, στο «Το ID σας».</p><input class="in" id="rdid" autocapitalize="off" autocomplete="off" placeholder="π.χ. 123 456 789" value="'+esc(rdFmt(o.p.rd))+'"><div class="btns"><button class="btn" data-a="rdSave" data-x="'+rid+'" data-y="'+esc(pc)+'">💾 Αποθήκευση</button>'+(o.p.rd?'<button class="btn sec" data-a="rdSave" data-x="'+rid+'" data-y="'+esc(pc)+'" data-z="del">🗑 Αφαίρεση</button>':'')+'<button class="btn sec" data-a="ovClose">Άκυρο</button></div>')};
+A.rdSave=function(e){var o=rdFind(e.getAttribute('data-x'),e.getAttribute('data-y'));if(!o.p)return;var del=e.getAttribute('data-z')==='del',v=del?'':rdNorm(($('#rdid')||{}).value);
+  if(!del&&!v){toast('Μη έγκυρο ID (6–16 ψηφία ή λατινικοί χαρακτήρες)');return}
+  o.p.rd=v;touch(o.r);save();closeOverlay();render();toast(del?'Αφαιρέθηκε':'💾 Αποθηκεύτηκε')};
 V.pcs=function(a){var r=room(a.y),pcs=(r.inv&&r.inv.pcs)||[];
   var h='<p class="muted">Από το Inventory · τελευταία καταγραφή '+fdt(r.inv&&r.inv.date)+'. Τα στοιχεία ενημερώνονται σε κάθε νέα εισαγωγή.</p>';
-  h+=pcs.length?'<div class="list">'+pcs.map(function(p){var f=pcFindings(p);return '<div class="it" style="align-items:flex-start"><span class="ic">🖥️</span><div class="bd"><div class="tt">'+esc(p.pc)+(p.seat?' <span class="muted">θέση '+esc(p.seat)+'</span>':'')+(p.note?' <span class="muted">'+esc(p.note)+'</span>':'')+'</div><div class="ss">'+pcLine(p)+'<br>Καταγραφή: '+fdt(p.date)+'</div>'+
+  h+=pcs.length?'<div class="list">'+pcs.map(function(p){var f=pcFindings(p);return '<div class="it" style="align-items:flex-start"><span class="ic">🖥️</span><div class="bd"><div class="tt">'+esc(p.pc)+(p.seat?' <span class="muted">θέση '+esc(p.seat)+'</span>':'')+(p.note?' <span class="muted">'+esc(p.note)+'</span>':'')+'</div><div class="ss">'+pcLine(p)+'<br>Καταγραφή: '+fdt(p.date)+'</div>'+rdRow(r,p)+
     (f.length?'<div style="margin-top:6px">'+f.map(function(x){return '<div class="row" style="gap:6px;margin:3px 0"><span class="tag '+(x.imp?'warn':'blue')+'">'+(x.imp?'⚠':'ℹ')+'</span><span class="grow">'+esc(x.t)+'</span>'+(x.imp?'<button class="btn sm sec" data-a="invIssue" data-x="'+r.id+'" data-y="'+esc(p.pc)+'" data-z="'+esc(x.t)+'">➕ Εκκρεμότητα</button>':'')+'</div>'}).join('')+'</div>':'')+'</div></div>'}).join('')+'</div>':'<div class="empty">Δεν υπάρχουν στοιχεία Inventory για αυτή την αίθουσα.</div>';
   return {title:'Υπολογιστές '+r.code,html:h}};
 V.invFind=function(){var l=invRooms();return {title:'Ευρήματα Inventory',html:'<p class="muted">Μόνο τα σημαντικά: ΗΥ που στην καταγραφή ήταν πάνω από 30 ημέρες χωρίς ενημέρωση Windows, σφάλματα δίσκου, μπλε οθόνες, διαδραστικός χωρίς αφή, συσκευές με πρόβλημα, άδειες Office, υποχρεωτικά προγράμματα που λείπουν.</p>'+(l.length?'<div class="list">'+l.map(function(r){var f=roomFindings(r);return '<div class="it click" data-a="nav" data-x="pcs" data-y="'+r.id+'"><span class="ic">🖥️</span><div class="bd"><div class="tt">'+esc(rlabel(r))+' <span class="tag warn">'+f.length+'</span></div><div class="ss">'+f.slice(0,4).map(function(x){return esc(x.pc)+': '+esc(x.t)}).join('<br>')+(f.length>4?'<br>…':'')+'</div></div></div>'}).join('')+'</div>':'<div class="empty">Κανένα σημαντικό εύρημα. 👍</div>')+
@@ -754,9 +776,10 @@ function pcqRec(d,r,old){old=old||{};var mons=(d.mon||[]).map(pcqMonTxt),dm=(d.m
     model:(d.sys?[d.sys.man,d.sys.mod].filter(Boolean).join(' '):'')||old.model||'',cpu:d.cpu||old.cpu||'',ram:d.ram||old.ram||'',
     os:(d.os?[d.os.cap,d.os.dv].filter(Boolean).join(' '):'')||old.os||'',win11:d.w11||old.win11||'',disp:dm?pcqMonTxt(dm):(old.disp||''),mons:mons.length?mons:(old.mons||[]),
     touch:d.tch!=null?d.tch>0:(old.touch==null?null:old.touch),upd:d.upd?{kb:d.upd.kb||'',date:d.upd.d||'',reboot:!!d.upd.rb}:(old.upd||null),boot:d.boot||old.boot||null,
-    net:d.net?('gateway '+(d.net.gw||'—')+' · internet '+(d.net.dns||'—')+(d.net.mbps?' · '+d.net.mbps+' Mbps':'')):(old.net||''),issues:iss,progs:(d.sw||[]).filter(function(p){return p.n&&!PNOISE.test(p.n)}).map(function(p){return {name:p.n,ver:p.v||''}})}}
+    net:d.net?('gateway '+(d.net.gw||'—')+' · internet '+(d.net.dns||'—')+(d.net.mbps?' · '+d.net.mbps+' Mbps':'')):(old.net||''),rd:rdNorm(d.rd)||old.rd||'',issues:iss,progs:(d.sw||[]).filter(function(p){return p.n&&!PNOISE.test(p.n)}).map(function(p){return {name:p.n,ver:p.v||''}})}}
 function pcqDiff(d,old){var ch=[];if(!old)return ['Πρώτη καταγραφή αυτού του ΗΥ'];var os=d.os?[d.os.cap,d.os.dv].filter(Boolean).join(' '):'';
   if(os&&old.os&&os!==old.os)ch.push('Windows: '+old.os+' → '+os);if(d.upd&&d.upd.kb&&old.upd&&old.upd.kb!==d.upd.kb)ch.push('Τελευταία ενημέρωση: '+(old.upd.kb||'—')+' → '+d.upd.kb);
+  if(rdNorm(d.rd)&&old.rd&&rdNorm(d.rd)!==old.rd)ch.push('RustDesk ID: '+rdFmt(old.rd)+' → '+rdFmt(d.rd));
   if(d.boot&&old.boot&&d.boot!==old.boot)ch.push('Εκκίνηση: '+old.boot+' → '+d.boot+' δευτ.');
   var om={};(old.pn||[]).forEach(function(s){var a=s.split('\t');om[a[0].toLowerCase()]=a[1]||''});var nw=[],up=[],nm={};
   (d.sw||[]).forEach(function(p){if(!p.n||PNOISE.test(p.n))return;var k=p.n.toLowerCase();nm[k]=1;if(!(k in om))nw.push(p.n);else if(p.v&&om[k]!==p.v)up.push(p.n+' '+(om[k]||'—')+' → '+p.v)});
@@ -772,7 +795,7 @@ V.pcQr=function(a){var d=a.d;if(!d)return {html:'<div class="empty">—</div>'};
    ['Τελευταία ενημέρωση',d.upd&&d.upd.kb?d.upd.kb+' · '+fd(d.upd.d)+(age!=null?' ('+age+' ημ.)':''):'—'],['Εκκρεμεί επανεκκίνηση',d.upd&&d.upd.rb?'ΝΑΙ':'όχι'],
    ['Εκκίνηση',d.boot?d.boot+' δευτ.':'—'],['Δίκτυο',d.net?'πύλη '+d.net.gw+' · internet '+d.net.dns+(d.net.mbps?' · κάρτα '+d.net.mbps+' Mbps':'')+(d.net.ip?' · '+d.net.ip:''):'—'],
    ['Οθόνες',(d.mon||[]).map(function(m){return pcqMonTxt(m)+(m.int?' (διαδραστική)':'')}).join(', ')||'—'],['Αφή',d.tch>0?'ναι ('+d.tch+' σημεία)':'όχι'],
-   ['Δίσκος C:',d.c?d.c.free+' / '+d.c.gb+' GB ελεύθερα ('+d.c.pct+'%)':'—'],['Προγράμματα',(d.sw||[]).length+'']];
+   ['Δίσκος C:',d.c?d.c.free+' / '+d.c.gb+' GB ελεύθερα ('+d.c.pct+'%)':'—'],['RustDesk ID',rdNorm(d.rd)?rdFmt(d.rd):'δεν βρέθηκε'],['Προγράμματα',(d.sw||[]).length+'']];
   h+='<div class="card">'+rows.map(function(x){return '<div class="row" style="gap:10px;margin:3px 0"><span class="muted" style="min-width:190px">'+x[0]+'</span><b class="grow">'+esc(x[1]||'—')+'</b></div>'}).join('')+'</div>';
   h+=!d.wu?'<div class="card"><b>Σημαντικές ενημερώσεις που λείπουν:</b> <span class="muted">δεν ελέγχθηκαν (τα στοιχεία είναι από '+esc(d.src||'Inventory')+'· για έλεγχο χρησιμοποιήστε το MyTools)</span></div>':'<div class="card"><b>Σημαντικές ενημερώσεις που λείπουν: '+wu.length+'</b>'+(d.wu&&d.wu.chk?' <span class="muted">(έλεγχος MyTools '+esc(d.wu.chk)+')</span>':'')+(wu.length?'<div class="muted">'+wu.map(function(u){return esc(u.t)}).join('<br>')+'</div>':'')+'</div>';
   if((d.is||[]).length)h+='<div class="card" style="border-left:8px solid var(--warn)"><b>Ευρήματα</b><div>'+d.is.map(function(i){return '⚠ '+esc(i.t)}).join('<br>')+'</div><label class="row" style="margin-top:10px"><input type="checkbox" id="pqiss" checked style="width:26px;height:26px"> Να γίνουν εκκρεμότητες</label></div>';
