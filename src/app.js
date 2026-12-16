@@ -329,14 +329,19 @@ function camStart(onFrame){if(camStream){camStream.getTracks().forEach(function(
 function camClose(){if(camStream){camStream.getTracks().forEach(function(t){t.stop()});camStream=null}var c=$('#cam');if(c)c.remove()}
 function camReview(on){var c=$('#cam');if(!c)return;$('canvas.frz',c).style.display=on?'block':'none';$('video',c).style.display=on?'none':'block';
   $('#camBar').innerHTML=on?'<button class="cb" data-a="camRetake">↺ Ξανά</button><button class="cb ok" data-a="camKeep">✓ Κράτησέ τη</button>':'<button class="cb" data-a="camClose">✓ Τέλος</button><button class="shot" data-a="camShot" title="Λήψη"></button><button class="cb" data-a="camFlip">🔄 Κάμερα</button>'}
-function qrScan(ctxRid){pcqParts=null;camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
-  if(ctxRid){var mm=$('#cam .msg');if(mm)mm.textContent='Στρέψε την κάμερα στα QR της οθόνης του ΗΥ (MyTools → «QR για Class Inspection»)'}
-  (function loop(){if(!camStream)return;if(v.videoWidth){var s=Math.min(1,(pcqParts||ctxRid?1280:800)/v.videoWidth);cv.width=v.videoWidth*s|0;cv.height=v.videoHeight*s|0;g.drawImage(v,0,0,cv.width,cv.height);
-    var res=window.jsQR&&jsQR(g.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
-    if(res&&res.data&&/^CI1:/.test(res.data)){var f=pcqFeed(res.data),mg=$('#cam .msg');if(f&&mg)mg.textContent='ΗΥ: '+f.got+' από '+f.n+' QR — κράτα την κάμερα σταθερή';
-      if(f&&f.done){var parts=pcqParts;camClose();if(NA&&NA.vibrate)NA.vibrate(60);pcqDecode(parts).then(function(d){go('pcQr',{d:d,rid:ctxRid||''})}).catch(function(e){toast('QR ΗΥ: '+e.message,5000)});return}}
-    else if(res&&res.data){var m=/^CI:R:(.+)$/.exec(res.data),r=m?room(m[1]):roomByCode(res.data);if(r){camClose();if(NA&&NA.vibrate)NA.vibrate(60);if(wk().m==='view')go('room',{id:r.id});else modeAction(r,'');return}}}
-    setTimeout(loop,180)})()})}
+function qrScan(ctxRid){pcqParts=null;var bd=null;try{if(window.BarcodeDetector)bd=new BarcodeDetector({formats:['qr_code']})}catch(e){bd=null}
+  camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
+  if(ctxRid){var mm=$('#cam .msg');if(mm)mm.textContent='Στρέψε την κάμερα στα QR της οθόνης του ΗΥ (MyTools ή Inventory → «QR για Class Inspection»)'}
+  function handle(txt){if(!txt)return false;
+    if(/^CI1:/.test(txt)){var f=pcqFeed(txt),mg=$('#cam .msg');if(f&&mg)mg.textContent='ΗΥ: '+f.got+' από '+f.n+' QR'+(f.miss.length?' · λείπουν: '+f.miss.join(', '):'')+' — κράτα την κάμερα σταθερή';
+      if(f&&f.done){var parts=pcqParts;camClose();if(NA&&NA.vibrate)NA.vibrate(60);pcqDecode(parts).then(function(d){go('pcQr',{d:d,rid:ctxRid||''})}).catch(function(e){toast('QR ΗΥ: '+e.message,5000)});return true}
+      return false}
+    var m=/^CI:R:(.+)$/.exec(txt),r=m?room(m[1]):roomByCode(txt);if(r){camClose();if(NA&&NA.vibrate)NA.vibrate(60);if(wk().m==='view')go('room',{id:r.id});else modeAction(r,'');return true}return false}
+  function viaJs(){var big=pcqParts||ctxRid,s=Math.min(1,(big?1920:800)/v.videoWidth);cv.width=v.videoWidth*s|0;cv.height=v.videoHeight*s|0;g.drawImage(v,0,0,cv.width,cv.height);
+    var res=window.jsQR&&jsQR(g.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});return res&&res.data}
+  var k=0;(function loop(){if(!camStream)return;if(!v.videoWidth){setTimeout(loop,150);return}
+    if(bd){bd.detect(v).then(function(l){var done=false;(l||[]).forEach(function(x){if(!done)done=handle(x.rawValue)});if(!done&&!(l||[]).length&&camStream&&(++k%4===0))done=handle(viaJs());if(!done)setTimeout(loop,60)}).catch(function(){bd=null;setTimeout(loop,60)});return}
+    if(!handle(viaJs()))setTimeout(loop,90)})()})}
 
 // ---------- QR ετικέτες ----------
 function qrSvg(text,cell){var q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:cell||4,margin:2,scalable:true})}
@@ -727,7 +732,7 @@ function inflateZ(u8){if(!window.DecompressionStream)return Promise.reject(new E
   var ds=new DecompressionStream('deflate'),w=ds.writable.getWriter();w.write(u8);w.close();return new Response(ds.readable).text()}
 var pcqParts=null;
 function pcqFeed(txt){var m=/^CI1:([A-Z0-9]{4}):(\d+):(\d+):([\s\S]*)$/.exec(txt);if(!m)return null;if(!pcqParts||pcqParts.id!==m[1])pcqParts={id:m[1],n:+m[3],p:{}};pcqParts.p[m[2]]=m[4];
-  var got=Object.keys(pcqParts.p).length;return {got:got,n:pcqParts.n,done:got>=pcqParts.n}}
+  var got=Object.keys(pcqParts.p).length,miss=[];for(var i=1;i<=pcqParts.n;i++)if(pcqParts.p[i]==null)miss.push(i);return {got:got,n:pcqParts.n,done:got>=pcqParts.n,miss:miss}}
 function pcqDecode(parts){var s='';for(var i=1;i<=parts.n;i++){if(parts.p[i]==null)return Promise.reject(new Error('Λείπει το QR '+i));s+=parts.p[i]}
   return inflateZ(b45dec(s)).then(function(t){var d=JSON.parse(t);if(!d||!d.pc)throw new Error('Άγνωστη μορφή δεδομένων');return d})}
 function pcqGuessRoom(d){var r=pcHome(d.pc);if(r)return r;if(d.loc&&d.loc.r){var o={room:invRoomCode(d.loc.r,normB(d.loc.b||'',''),d.loc.s)};invFixLoc(o,d.pc);if(roomByCode(o.room))return roomByCode(o.room)}var lb=labOfPc(d.pc);if(lb&&roomByCode(lb))return roomByCode(lb);return roomByCode(latinCode(d.pc))||roomByCode(d.pc)||null}
