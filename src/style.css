@@ -97,6 +97,7 @@ textarea.in{min-height:80px;resize:vertical}
 .rep th{background:#e8edf3}
 .rep .del{color:var(--bad);font-weight:700;cursor:pointer;width:20px;text-align:center}
 .rep img{max-width:160px;max-height:120px;margin:2px}
+.rep .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:6mm;page-break-before:always;break-before:page}.rep .pgrid figure{margin:0;break-inside:avoid;page-break-inside:avoid}.rep .pgrid img{width:100%;height:72mm;max-width:none;max-height:none;margin:0;object-fit:contain;background:#f2f2f2;display:block}.rep .pgrid figcaption{font-size:11px;margin-top:1mm;min-height:8mm}
 .rep .foot{margin-top:24px;font-size:11px;color:#555}
 .qrsheet{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .qrl{border:1px dashed #999;padding:8px;text-align:center;page-break-inside:avoid}
