@@ -162,3 +162,6 @@ html{scroll-padding-bottom:110px;scroll-padding-top:80px}
 .btn .ico{width:20px;height:20px;margin-right:2px}
 #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .lock{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid var(--gold);color:#5a3d00}.lock .btn{margin-top:6px}
+
+/* v1.10: λεζάντα φωτογραφίας (αίθουσα · ΗΥ · ημερομηνία) και στην εκτύπωση */
+.pfig{display:inline-block;vertical-align:top;margin:2px 4px 2px 0;max-width:170px}.pfig img{display:block}.pcap{display:block;font-size:10px;line-height:1.2;color:#333;margin-top:1px}

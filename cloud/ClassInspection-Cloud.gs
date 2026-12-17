@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.8
+ * Class Inspection — Cloud (Google Apps Script)  v1.10
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -86,7 +86,7 @@ function doPost(e) {
       return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.8' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.10' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -265,6 +265,8 @@ function pcStatus_(q) {
       sig: sig,
       programs: q.programs ? q.programs.length : null,
       rd: rdNorm_(q.rd) || (prev && prev.rd) || '',
+      ip: ipOk_(q.ip) || (prev && prev.ip) || '',
+      vy: q.vy || (prev && prev.vy) || null,
     };
     writeJson_(r, 'pcstatus.json', all);
     var cen = readJson_(r, 'classinspection-KENTRIKO.json', null),
@@ -355,6 +357,24 @@ function pcStatus_(q) {
               room.mt = now;
             }
           });
+        // v1.10: IP (με την προηγούμενη) και Veyon
+        var ipv = ipOk_(q.ip);
+        if (room.inv && room.inv.pcs)
+          room.inv.pcs.forEach(function (p) {
+            if (String(p.pc).toUpperCase() !== K) return;
+            if (ipv && p.ip !== ipv) {
+              if (p.ip) {
+                p.ipOld = p.ip;
+                p.ipAt = now;
+              }
+              p.ip = ipv;
+              room.mt = now;
+            }
+            if (q.vy && JSON.stringify(q.vy) !== JSON.stringify(p.vy || null)) {
+              p.vy = q.vy;
+              room.mt = now;
+            }
+          });
         cen.updated = now;
         writeJson_(r, 'classinspection-KENTRIKO.json', cen);
       }
@@ -425,6 +445,8 @@ function pcQr_(q) {
         pc: d.pc,
         src: 'QR · ' + (d.src || ''),
         rd: d.rd,
+        ip: d.net && d.net.ip,
+        vy: d.vy,
         updates: ((d.wu && d.wu.it) || []).map(function (u) {
           return { title: u.t, kb: u.kb, kind: u.k };
         }),
@@ -527,6 +549,16 @@ function invMerge_(d, room) {
     RD.Installed = true;
     set(RD, 'Id', rdNorm_(d.rd), 'RustDesk ID');
     set(RD, 'IdSource', 'Class Inspection QR');
+  }
+  if (d.vy) {
+    var VY = obj('Veyon');
+    VY.Installed = true;
+    set(VY, 'Version', d.vy.v, 'Veyon');
+    set(VY, 'Service', d.vy.s ? 'Running' : 'Stopped');
+    VY.Master = !!d.vy.m;
+    if (d.vy.k) VY.Keys = String(d.vy.k).split(',');
+    set(VY, 'Location', d.vy.loc || '');
+    set(VY, 'Host', d.vy.h || '');
   }
   if (d.boot) {
     set(obj('Boot'), 'MedianSec', d.boot, 'Εκκίνηση (δευτ.)');
@@ -641,6 +673,11 @@ function invMerge_(d, room) {
   else folder.createFile(name, content, MimeType.PLAIN_TEXT);
   return { ok: true, created: created, changes: ch.length };
 }
+// v1.10: έγκυρη IPv4
+function ipOk_(v) {
+  v = String(v == null ? '' : v).trim();
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && !/^(127|169\.254)\./.test(v) ? v : '';
+}
 // v1.8: έγκυρο RustDesk ID (ψηφία ή λατινικοί χαρακτήρες, 6–16)
 function rdNorm_(v) {
   var t = String(v == null ? '' : v).replace(/\s/g,'');
@@ -672,8 +709,9 @@ function invSlim_(x) {
     }),
     Touch: pick(x.Touch, ['Present']),
     RustDesk: pick(x.RustDesk, ['Id']),
+    Veyon: pick(x.Veyon, ['Installed', 'Version', 'Service', 'Master', 'Keys', 'Location', 'Host', 'Uid']),
     Boot: pick(x.Boot, ['MedianSec']),
-    Network: pick(x.Network, ['GatewayPing', 'InternetDNS']),
+    Network: pick(x.Network, ['GatewayPing', 'InternetDNS', 'PrimaryIPv4']),
     Updates: pick(x.Updates, [
       'LastHotfix',
       'LastHotfixDate',
