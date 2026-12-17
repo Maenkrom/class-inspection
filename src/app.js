@@ -99,6 +99,7 @@ function render(){
   $('#main').innerHTML=(mb?modeBar():'')+(out.html||'');
   var bb=$('#bbar');if(bb)bb.innerHTML=bottomBar();
   if(out.after)out.after();
+  stickTop();
   hydratePhotos();
 }
 
@@ -646,7 +647,7 @@ A.sysSave=function(e){var c=cur(),r=room(e.getAttribute('data-x'));sysRead(c.a.s
 
 // ---------- ΕΡΓΑΣΤΗΡΙΑ (v1.3) ----------
 var LABS=[['DlabA','D','Εργαστήριο Α Δημοτικού'],['DlabB','D','Εργαστήριο Β Δημοτικού'],['Glab','G','Εργαστήριο Γυμνασίου'],['Llab','L','Εργαστήριο Λυκείου']];
-var LCK=[['net','Δίκτυο'],['kb','Πληκτρολόγιο'],['mouse','Ποντίκι'],['upd','Update'],['func','Λειτουργικότητα']];
+var LCK=[['net','Δίκτυο','Δίκτ.'],['kb','Πληκτρολόγιο','Πληκ.'],['mouse','Ποντίκι','Ποντ.'],['upd','Update','Upd'],['func','Λειτουργικότητα','Λειτ.']];
 function labOfPc(pc){pc=String(pc||'').toUpperCase();if(/^DLABB|LABB$/.test(pc))return 'DlabB';if(/^DLABA|LABA$|^DLAB\d/.test(pc))return 'DlabA';if(/^GLAB/.test(pc))return 'Glab';if(/^LLAB/.test(pc))return 'Llab';return ''}
 function isLab(r){return !!(r&&r.seats>0)}
 function ensureLabs(st){var made=0;LABS.forEach(function(l){var ex=null;st.rooms.forEach(function(r){if(!ex&&r.lab===l[0])ex=r});if(!ex)st.rooms.forEach(function(r){if(!ex&&r.code.toUpperCase()===l[0].toUpperCase())ex=r});if(ex&&ex.merged)return;if(ex&&!ex.lab){ex.lab=l[0];touch(ex)}if(!ex){ex=newRoom(l[0],l[1],'');ex.name=l[2];ex.pc='';ex.seats=30;ex.lab=l[0];st.rooms.push(ex);made++}else if(!ex.seats){ex.seats=30;touch(ex)}});return made}
@@ -669,9 +670,9 @@ function seatPanel(d,s,i){var prev=s.pc?pcLog(s.pc,d.id)[0]:null;
    '<label class="f">Τι έκανα</label><textarea class="in" data-sd="'+i+'" style="min-height:64px">'+esc(s.done||'')+'</textarea>'+chips(SDQ,'d')+
    '<label class="f">📷 Φωτογραφίες '+esc(s.pc||'θέσης '+s.n)+' <span class="muted">(στάμπα: ΗΥ, θέση, αίθουσα, ημερομηνία)</span></label><div class="photos" id="phs-s'+i+'">'+(s.photos||[]).map(function(id){return phThumb(id,true)}).join('')+'</div><div class="row"><button class="btn sec" data-a="photo" data-x="seat" data-y="'+i+'">📷 Φωτογραφία ΗΥ</button><button class="btn sec" data-a="seatAlbum" data-y="'+i+'">🗂️ Από το άλμπουμ</button><button class="btn sec" data-a="photoFile" data-x="seat" data-y="'+i+'">🖼️ Από αρχείο</button></div></td></tr>'}
 function labEditor(d){return '<div class="card"><div class="row" style="justify-content:space-between"><b>Θέσεις ΗΥ ('+d.seats.length+')</b><div class="row" style="gap:6px"><button class="btn sm sec" data-a="seatAll">✓ Όλες εντάξει</button></div></div><p class="muted">Πάτα ένα κελί για ✓ → ⚠ → ✗ → –. Πάτα τον τίτλο στήλης για όλη τη στήλη ✓. Πάτα τη θέση ή το 📝 για να γράψεις τι βρήκες και τι έκανες σε αυτόν τον υπολογιστή.</p>'+
-  '<div style="overflow-x:auto"><table class="seats"><thead><tr><th>Θέση</th>'+LCK.map(function(k){return '<th data-a="seatCol" data-x="'+k[0]+'">'+k[1]+'</th>'}).join('')+'<th>Παρατηρήσεις</th></tr></thead><tbody>'+
-  d.seats.map(function(s,i){var op=d.openSeat===i,t=seatText(s);return '<tr id="seat'+i+'"'+(op?' style="background:#fbf7ef"':'')+'><td data-a="seatOpen" data-x="'+i+'" style="cursor:pointer"><b>'+s.n+'</b>'+(s.pc?'<br><span class="muted">'+esc(s.pc)+'</span>':'')+'</td>'+LCK.map(function(k){return '<td>'+seatCell(i,k[0],s.c[k[0]])+'</td>'}).join('')+
-   '<td style="text-align:left;min-width:150px"><button class="btn sm '+(t?'':'sec')+'" data-a="seatOpen" data-x="'+i+'" style="min-height:40px;width:100%;justify-content:flex-start;text-align:left;white-space:normal">📝 '+(t?esc(t.length>60?t.slice(0,60)+'…':t):'Παρατήρηση')+'</button></td></tr>'+(op?seatPanel(d,s,i):'')}).join('')+'</tbody></table></div></div>'}
+  '<div class="seatwrap"><table class="seats"><thead><tr><th>Θέση</th>'+LCK.map(function(k){return '<th data-a="seatCol" data-x="'+k[0]+'" title="'+k[1]+'"><span class="lf">'+k[1]+'</span><span class="ls">'+k[2]+'</span></th>'}).join('')+'<th><span class="lf">Παρατηρήσεις</span><span class="ls">📝</span></th></tr></thead><tbody>'+
+  d.seats.map(function(s,i){var op=d.openSeat===i,t=seatText(s);return '<tr id="seat'+i+'"'+(op?' style="background:#fbf7ef"':'')+'><td data-a="seatOpen" data-x="'+i+'" style="cursor:pointer"><b>'+s.n+'</b>'+(s.pc?'<br><span class="muted">'+esc(s.pc)+'</span>':'')+'</td>'+LCK.map(function(k){return '<td data-l="'+k[2]+'">'+seatCell(i,k[0],s.c[k[0]]).replace('<button ','<button title="'+k[1]+' · θέση '+s.n+'" ')+'</td>'}).join('')+
+   '<td class="obc"><button class="btn sm '+(t?'':'sec')+'" data-a="seatOpen" data-x="'+i+'">📝<span class="obt"> '+(t?esc(t.length>60?t.slice(0,60)+'…':t):'Παρατήρηση')+'</span></button></td></tr>'+(op?seatPanel(d,s,i):'')+((i+1)%10===0&&i+1<d.seats.length?'<tr class="rh"><th>Θέση</th>'+LCK.map(function(k){return '<th><span class="lf">'+k[1]+'</span><span class="ls">'+k[2]+'</span></th>'}).join('')+'<th><span class="lf">Παρατηρήσεις</span><span class="ls">📝</span></th></tr>':'')}).join('')+'</tbody></table></div></div>'}
 A.seatOpen=function(e){syncVisitDraft();var d=cur().a.draft,i=+e.getAttribute('data-x');d.openSeat=d.openSeat===i?-1:i;render();var el=$('#seat'+i);if(el&&el.scrollIntoView)el.scrollIntoView({block:'start'});if(d.openSeat===i){var f=$('[data-sf="'+i+'"]');if(f&&!f.value)try{f.focus()}catch(x){}}};
 A.seatChip=function(e){syncVisitDraft();var d=cur().a.draft,i=+e.getAttribute('data-x'),k=e.getAttribute('data-y')==='f'?'found':'done',t=e.getAttribute('data-z'),s=d.seats[i],cv=s[k]||'';
   if(cv.split(/,\s*/).indexOf(t)<0)s[k]=cv?cv.replace(/[\s,.]+$/,'')+', '+t:t;render();var el=$('#seat'+i);if(el&&el.scrollIntoView)el.scrollIntoView({block:'start'})};
@@ -1033,6 +1034,8 @@ function boot(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 
 // ---------- v1.10 ----------
+function stickTop(){try{var t=$('#top'),m=$('#mbar'),h=(t?t.offsetHeight:0)+(m&&m.offsetParent?m.offsetHeight+8:0);document.documentElement.style.setProperty('--stk',h+'px')}catch(e){}}
+window.addEventListener('resize',function(){stickTop()});
 function roomByLab(k){var f=null;S.rooms.forEach(function(r){if(!f&&r.lab===k&&!r.merged)f=r});if(f)return f;S.rooms.forEach(function(r){if(!f&&r.lab===k&&r.merged)f=room(r.merged)});return f||roomByCode(k)}
 function ipOf(v){v=String(v==null?'':v).trim();return /^\d{1,3}(\.\d{1,3}){3}$/.test(v)&&!/^(127|169\.254)\./.test(v)?v:''}
 function pcqIp(d){return ipOf((d.net&&d.net.ip)||d.ip)}
