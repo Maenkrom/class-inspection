@@ -1,0 +1,30 @@
+#pragma code_page(65001)
+1 ICON "ClassInspection.ico"
+1 24 "app.manifest.out"
+101 10 "launcher.ps1.out"
+102 10 "builtin.html.out"
+1 VERSIONINFO
+FILEVERSION @VC@
+PRODUCTVERSION @VC@
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040804B0"
+    BEGIN
+      VALUE "CompanyName", "Nikos Koukounas"
+      VALUE "FileDescription", "Class Inspection — ημερολόγιο επιθεώρησης αιθουσών"
+      VALUE "FileVersion", "@V4@"
+      VALUE "InternalName", "ClassInspection"
+      VALUE "LegalCopyright", "© 2026 Nikos Koukounas"
+      VALUE "OriginalFilename", "ClassInspection_Windows_v@V@.exe"
+      VALUE "ProductName", "Class Inspection"
+      VALUE "ProductVersion", "@V@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0408, 1200
+  END
+END
