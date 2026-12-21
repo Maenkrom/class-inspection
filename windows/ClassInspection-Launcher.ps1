@@ -60,7 +60,9 @@ function ConvertTo-J($o) {
     return ($o | ConvertTo-Json -Compress -Depth 5)
 }
 function Get-J($o, [string]$k) {
-    if ($null -ne $o -and ($o -is [System.Collections.IDictionary]) -and $o.Contains($k)) { return $o[$k] }
+    if ($null -eq $o -or -not ($o -is [System.Collections.IDictionary])) { return $null }
+    # Dictionary<string,object> (JavaScriptSerializer) δεν έχει δημόσιο Contains: ContainsKey και στα δύο
+    if ($o.ContainsKey($k)) { return $o[$k] }
     return $null
 }
 

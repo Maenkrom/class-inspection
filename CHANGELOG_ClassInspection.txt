@@ -1,6 +1,10 @@
 CLASS INSPECTION — ΑΡΧΕΙΟ ΑΛΛΑΓΩΝ
 © 2026 Nikos Koukounas
 
+v1.11.1 (21/12/2026)
+• Windows: διόρθωση «Cannot find an overload for "Contains"» στη «Δοκιμή και αποθήκευση» των ρυθμίσεων cloud και
+  στον έλεγχο ενημέρωσης (Windows PowerShell 5.1). Χρειάζεται το νέο ClassInspection_Windows_v1.11.1.exe μία φορά.
+
 v1.11 (21/12/2026)
 • Νέο: Class Inspection για Windows 10/11 (ClassInspection_Windows_v1.11.exe). Διπλό κλικ, χωρίς εγκατάσταση και χωρίς
   δικαιώματα διαχειριστή. Ανοίγει την ίδια εφαρμογή σε δικό της παράθυρο (Microsoft Edge, αλλιώς Google Chrome).
