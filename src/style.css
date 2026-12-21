@@ -189,3 +189,15 @@ html{scroll-padding-bottom:110px;scroll-padding-top:80px}
 /* v1.10.1: η πάνω μπάρα μένει πάντα ορατή (πριν χανόταν μετά από μία οθόνη κύλισης) */
 body{height:auto;min-height:100%}
 @media (max-width:640px){.kpi.k3 .tile .t{overflow-wrap:anywhere;hyphens:auto}}
+/* v1.13: απλό μενού */
+.hsr{gap:8px;margin-bottom:10px}.hsr .btn{min-height:48px}
+.rsec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 16px}
+.rsec h2{margin:14px 0 8px}
+.list .it.lr{align-items:center;cursor:pointer;padding:10px 12px}
+.it.lr .ic{font-size:22px;width:32px;color:var(--pri)}.it.lr .ic .ico{width:24px;height:24px}
+.it.lr .chev{font-size:26px;color:var(--mute);line-height:1}
+.it.lr.warn{border-left:6px solid var(--warn)}
+.it.lr:active{background:#f3f6fa}
+.grid.acts .tile{min-height:110px}
+.grid.acts{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:520px){.grid.acts .tile{min-height:96px;padding:10px 8px}.grid.acts .tile .s{display:none}.grid.acts .tile .t{font-size:16px}}
