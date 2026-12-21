@@ -1,2 +1,2 @@
-Class Inspection v1.11 — νέα έκδοση για Windows 10/11 (ClassInspection_Windows_v1.11.exe): ίδια δεδομένα με το tablet μέσω cloud, αυτόματη ενημέρωση σε κάθε άνοιγμα, χωρίς εγκατάσταση και χωρίς δικαιώματα διαχειριστή.
+Class Inspection v1.11.1 — διόρθωση της έκδοσης Windows (σφάλμα «Contains» στις ρυθμίσεις cloud). Κατεβάστε το ClassInspection_Windows_v1.11.1.exe.
 © 2026 Nikos Koukounas. Δείτε το CHANGELOG_ClassInspection.txt.
