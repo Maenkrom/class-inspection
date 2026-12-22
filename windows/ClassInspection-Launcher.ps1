@@ -268,10 +268,42 @@ function Install-Shortcuts {
     } catch { Write-Log ('Συντομεύσεις: ' + $_.Exception.Message) }
 }
 
+# ---------- index.html = η έκδοση + ρυθμίσεις από τον εκκινητή ----------
+function Write-Index([string]$src) {
+    # index.html = η έκδοση + ρυθμίσεις από τον εκκινητή (σταθερό όνομα, ώστε τα δεδομένα να μένουν ίδια)
+    $html = [IO.File]::ReadAllText($src, [Text.Encoding]::UTF8)
+    $wx = @{ url = $script:Cfg.url; key = $script:Cfg.key; at = $script:Cfg.at; exe = $LauncherVersion }
+    $inj = '<script>window.__CICFG=' + ((ConvertTo-J $wx) -replace '</', '<\/') + '</script>'
+    $i = $html.IndexOf('<body>')
+    if ($i -ge 0) { $html = $html.Substring(0, $i + 6) + $inj + $html.Substring($i + 6) } else { $html = $inj + $html }
+    $old = $null; if (Test-Path -LiteralPath $Index) { try { $old = [IO.File]::ReadAllText($Index, [Text.Encoding]::UTF8) } catch { } }
+    if ($old -ne $html) { [IO.File]::WriteAllText($Index, $html, (New-Object Text.UTF8Encoding($false))) }
+    if ($script:Cfg.lastVer -ne $script:CurVer) { $script:Cfg.lastVer = $script:CurVer; try { Save-Config $script:Cfg } catch { } }
+}
+
+# ---------- «classinspection:update» (HKCU, χωρίς διαχειριστή): ενημέρωση από το κουμπί μέσα στην εφαρμογή ----------
+function Register-Protocol {
+    if ($NoUi) { return }
+    try {
+        $exe = $StableExe; if (-not (Test-Path -LiteralPath $exe)) { $exe = $env:CI_EXE }
+        if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { return }
+        $k = 'HKCU:\Software\Classes\classinspection'
+        $cmd = '"' + $exe + '" "%1"'
+        $cur = $null; try { $cur = (Get-ItemProperty -LiteralPath ($k + '\shell\open\command') -ErrorAction Stop).'(default)' } catch { }
+        if ($cur -eq $cmd) { return }
+        New-Item -Path ($k + '\shell\open\command') -Force | Out-Null
+        Set-ItemProperty -LiteralPath $k -Name '(default)' -Value 'URL:Class Inspection'
+        Set-ItemProperty -LiteralPath $k -Name 'URL Protocol' -Value ''
+        Set-ItemProperty -LiteralPath ($k + '\shell\open\command') -Name '(default)' -Value $cmd
+        Write-Log ('Καταχώριση classinspection: → ' + $exe)
+    } catch { Write-Log ('Πρωτόκολλο: ' + $_.Exception.Message) }
+}
+
 # ---------- κύρια ροή ----------
 Write-Log ('Εκκίνηση εκκινητή ' + $LauncherVersion + ' · PS ' + $PSVersionTable.PSVersion + ' · ' + [Environment]::OSVersion.VersionString + ' · args: ' + $ArgsText)
 try {
-    $cfg = Read-Config
+    $cfg = Read-Config; $script:Cfg = $cfg
+    Register-Protocol
     $first = -not $cfg.asked
     if ($first) { Install-Shortcuts } elseif ($env:CI_EXE -and ($env:CI_EXE -ne $StableExe)) { Install-Shortcuts }
 
@@ -298,51 +330,73 @@ try {
     Write-Log ('Τοπική έκδοση: ' + $script:CurVer)
 
     # αυτόματη ενημέρωση από το cloud (χωρίς ερώτηση)
-    if ($cfg.url) {
+    # v1.13.3: μεγαλύτερο όριο χρόνου (το Apps Script ρωτά το GitHub και συχνά θέλει >8″), δεύτερη προσπάθεια
+    # στο παρασκήνιο αφού ανοίξει η εφαρμογή, και «classinspection:update» για ενημέρωση από μέσα από την εφαρμογή.
+    $script:UpdErr = ''; $script:UpdNewer = $false
+    function Invoke-Update([int]$ms) {
+        $script:UpdErr = ''
+        if (-not $cfg.url) { $script:UpdErr = 'Δεν έχει ρυθμιστεί cloud'; return $false }
         try {
-            $u = Invoke-CiApi $cfg.url $cfg.key 'update' @{ platform = 'web' } 8000
+            $u = Invoke-CiApi $cfg.url $cfg.key 'update' @{ platform = 'web' } $ms
             $rv = [string](Get-J $u 'version')
-            if ($rv -and (Compare-Ver $rv $script:CurVer) -gt 0 -and (Get-J $u 'hasAsset')) {
-                Write-Log ('Νέα έκδοση ' + $rv + ': λήψη')
-                Show-Splash ('Λήψη νέας έκδοσης ' + $rv + '…')
-                $d = Invoke-CiApi $cfg.url $cfg.key 'download' @{ platform = 'web'; version = $rv } 120000
-                $bytes = [Convert]::FromBase64String([string](Get-J $d 'b64'))
-                $name = [string](Get-J $d 'name')
-                if ($name -notmatch '^ClassInspection_v[\d.]+\.html$') { throw ('Απρόσμενο αρχείο: ' + $name) }
-                $dest = Join-Path $AppDir $name
-                $tmp = $dest + '.part'
-                [IO.File]::WriteAllBytes($tmp, $bytes)
-                $nv = Get-HtmlVersion $tmp
-                if (-not $nv) { Remove-Item -LiteralPath $tmp -Force; throw 'Το αρχείο που κατέβηκε δεν είναι έκδοση Class Inspection' }
-                Move-Item -LiteralPath $tmp -Destination $dest -Force
-                $src = $dest; $script:CurVer = $nv
-                Write-Log ('Ενημερώθηκε σε ' + $nv)
-                Show-Splash ('Ενημερώθηκε σε v' + $nv)
-                # κράτα μόνο τις 3 πιο πρόσφατες κατεβασμένες
-                Get-ChildItem -LiteralPath $AppDir -Filter 'ClassInspection_v*.html' | Sort-Object { ConvertTo-Ver (Get-HtmlVersion $_.FullName) } -Descending | Select-Object -Skip 3 | Remove-Item -Force -ErrorAction SilentlyContinue
-            }
+            Write-Log ('Cloud: τελευταία έκδοση ' + $rv + ' · τοπική ' + $script:CurVer)
+            if (-not ($rv -and (Compare-Ver $rv $script:CurVer) -gt 0)) { return $false }
+            $script:UpdNewer = $true
+            if (-not (Get-J $u 'hasAsset')) { $script:UpdErr = 'Η έκδοση ' + $rv + ' δεν έχει αρχείο HTML στο Release'; Write-Log $script:UpdErr; return $false }
+            Write-Log ('Νέα έκδοση ' + $rv + ': λήψη')
+            Show-Splash ('Λήψη νέας έκδοσης ' + $rv + '…')
+            $d = Invoke-CiApi $cfg.url $cfg.key 'download' @{ platform = 'web'; version = $rv } ([Math]::Max(120000, $ms))
+            $bytes = [Convert]::FromBase64String([string](Get-J $d 'b64'))
+            $name = [string](Get-J $d 'name')
+            if ($name -notmatch '^ClassInspection_v[\d.]+\.html$') { throw ('Απρόσμενο αρχείο: ' + $name) }
+            $dest = Join-Path $AppDir $name
+            $tmp = $dest + '.part'
+            [IO.File]::WriteAllBytes($tmp, $bytes)
+            $nv = Get-HtmlVersion $tmp
+            if (-not $nv) { Remove-Item -LiteralPath $tmp -Force; throw 'Το αρχείο που κατέβηκε δεν είναι έκδοση Class Inspection' }
+            Move-Item -LiteralPath $tmp -Destination $dest -Force
+            $script:Src = $dest; $script:CurVer = $nv
+            Write-Log ('Ενημερώθηκε σε ' + $nv)
+            Show-Splash ('Ενημερώθηκε σε v' + $nv)
+            # κράτα μόνο τις 3 πιο πρόσφατες κατεβασμένες
+            Get-ChildItem -LiteralPath $AppDir -Filter 'ClassInspection_v*.html' | Sort-Object { ConvertTo-Ver (Get-HtmlVersion $_.FullName) } -Descending | Select-Object -Skip 3 | Remove-Item -Force -ErrorAction SilentlyContinue
+            return $true
         } catch {
-            $msg = $_.Exception.Message
-            Write-Log ('Έλεγχος ενημέρωσης: ' + $msg)
-            if ($msg -match 'κλειδί') {
+            $script:UpdErr = $_.Exception.Message
+            Write-Log ('Έλεγχος ενημέρωσης (' + $ms + ' ms): ' + $script:UpdErr)
+            if ($script:UpdErr -match 'κλειδί') {
                 Close-Splash
-                $r = Show-Setup $cfg ('⚠ Το cloud απάντησε: ' + $msg)
+                $r = Show-Setup $cfg ('⚠ Το cloud απάντησε: ' + $script:UpdErr)
                 if ($r) { $cfg.url = $r.url; $cfg.key = $r.key; $cfg.asked = $true; $cfg.at = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'); Save-Config $cfg }
             }
+            return $false
         }
     }
+    $script:Src = $src
+    $updOnly = ($ArgsText -match 'classinspection:(//)?update')
+    if ($updOnly) {
+        Show-Splash 'Έλεγχος για νέα έκδοση…'
+        $ok = Invoke-Update 120000
+        if (-not $ok -and $script:UpdErr -and $script:UpdErr -notmatch 'κλειδί') { Start-Sleep -Seconds 2; $ok = Invoke-Update 120000 }
+        $src = $script:Src
+        Write-Index $src   # πάντα: διορθώνει και index.html που έμεινε πίσω
+        Close-Splash
+        if ($ok) { Show-Msg ("Ενημερώθηκε σε v" + $script:CurVer + ".`r`nΣτο παράθυρο του Class Inspection πάτα «Επαναφόρτωση» (ή F5).") }
+        elseif ($script:UpdErr) { Show-Msg ("Η ενημέρωση δεν έγινε:`r`n" + $script:UpdErr + "`r`n`r`nΛεπτομέρειες: " + $LogPath) 'Warning' }
+        else { Show-Msg ("Έχεις ήδη την τελευταία έκδοση (v" + $script:CurVer + ").`r`nΑν το παράθυρο δείχνει παλιότερη, πάτα «Επαναφόρτωση» (ή F5).") }
+        exit 0
+    }
+    $retry = $false
+    if ($cfg.url) {
+        Show-Splash 'Έλεγχος για νέα έκδοση…'
+        $ok = Invoke-Update 25000
+        if (-not $ok -and $script:UpdErr -and $script:UpdErr -notmatch 'κλειδί|Δεν έχει ρυθμιστεί') { $retry = $true }
+    }
+    $src = $script:Src
 
     if (-not $src) { Close-Splash; Show-Msg "Δεν βρέθηκε η εφαρμογή στον υπολογιστή.`r`nΣύνδεσε τον υπολογιστή στο internet και άνοιξε ξανά το Class Inspection." 'Error'; exit 1 }
 
-    # index.html = η έκδοση + ρυθμίσεις από τον εκκινητή (σταθερό όνομα, ώστε τα δεδομένα να μένουν ίδια)
-    $html = [IO.File]::ReadAllText($src, [Text.Encoding]::UTF8)
-    $wx = @{ url = $cfg.url; key = $cfg.key; at = $cfg.at; exe = $LauncherVersion }
-    $inj = '<script>window.__CICFG=' + ((ConvertTo-J $wx) -replace '</', '<\/') + '</script>'
-    $i = $html.IndexOf('<body>')
-    if ($i -ge 0) { $html = $html.Substring(0, $i + 6) + $inj + $html.Substring($i + 6) } else { $html = $inj + $html }
-    $old = $null; if (Test-Path -LiteralPath $Index) { try { $old = [IO.File]::ReadAllText($Index, [Text.Encoding]::UTF8) } catch { } }
-    if ($old -ne $html) { [IO.File]::WriteAllText($Index, $html, (New-Object Text.UTF8Encoding($false))) }
-    if ($cfg.lastVer -ne $script:CurVer) { $cfg.lastVer = $script:CurVer; try { Save-Config $cfg } catch { } }
+    Write-Index $src
 
     $uri = (New-Object Uri($Index)).AbsoluteUri
     $br = Find-Browser
@@ -355,6 +409,15 @@ try {
     } else {
         Write-Log 'Δεν βρέθηκε Edge/Chrome: άνοιγμα με τον προεπιλεγμένο browser'
         Start-Process -FilePath $Index
+    }
+    # δεύτερη προσπάθεια στο παρασκήνιο, με την εφαρμογή ήδη ανοιχτή
+    if ($retry) {
+        Write-Log 'Ενημέρωση: δεύτερη προσπάθεια στο παρασκήνιο'
+        Start-Sleep -Seconds 3
+        if (Invoke-Update 120000) {
+            Write-Index $script:Src; Close-Splash
+            Show-Msg ("Κατέβηκε η νέα έκδοση v" + $script:CurVer + ".`r`nΣτο παράθυρο του Class Inspection πάτα «Επαναφόρτωση» (ή F5).")
+        } else { Close-Splash }
     }
 } catch {
     Close-Splash

@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.10
+ * Class Inspection — Cloud (Google Apps Script)  v1.13.3
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -86,7 +86,7 @@ function doPost(e) {
       return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.10' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.13.3' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -768,9 +768,14 @@ function assetFor_(rel, platform) {
 }
 function update_(q) {
   var rel = latest_();
-  try {
-    mirror_(rel);
-  } catch (e) {}
+  // v1.13.3: το αντίγραφο στο Drive γίνεται μία φορά ανά έκδοση (όχι σε κάθε έλεγχο), ώστε η απάντηση να είναι γρήγορη
+  var mk = 'mir:' + rel.version,
+    cc = CacheService.getScriptCache();
+  if (!cc.get(mk))
+    try {
+      mirror_(rel);
+      cc.put(mk, '1', 21600);
+    } catch (e) {}
   return {
     ok: true,
     version: rel.version,
