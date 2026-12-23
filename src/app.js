@@ -130,7 +130,7 @@ V.roomsAll=function(a){var q=(a.q||'').toLowerCase(),f=a.f||'';var l=roomsSorted
   var ch=[['','Όλες'],['lab','🧪 Εργαστήρια'],['off','Ανενεργές']].map(function(x){return '<button class="chip'+(f===x[0]?' on':'')+'" data-a="raF" data-x="'+x[0]+'">'+x[1]+'</button>'}).join('');
   return {title:'Αίθουσες',html:'<input class="in" id="q" placeholder="🔎 Αναζήτηση (κωδικός, όνομα, ΗΥ)" value="'+esc(a.q||'')+'"><div class="chips" style="margin:10px 0">'+ch+'</div>'+
    '<div class="grid">'+l.map(roomTile).join('')+'</div>'+(l.length?'':'<div class="empty">Καμία αίθουσα.</div>')+
-   '<h2>Ενέργειες</h2><div class="list">'+lrow('➕','Νέα αίθουσα','','roomAdd','')+lrow('📟','Firmware iiyama','Ποιες αίθουσες δεν έχουν την τελευταία έκδοση','nav','fw')+lrow('🖨️','Εκτύπωση QR πόρτας','Ετικέτες για τις αίθουσες','nav','qrPrint')+'</div>',
+   '<h2>Ενέργειες</h2><div class="list">'+lrow('➕','Νέα αίθουσα','','roomAdd','')+lrow('📟','Firmware iiyama','Ποιες αίθουσες δεν έχουν την τελευταία έκδοση','nav','fw')+lrow('📺','Ασύρματη προβολή','Εφαρμογή και όνομα κάθε οθόνης, για τα QR σύνδεσης','nav','mir')+lrow('🖨️','Εκτύπωση QR πόρτας','Ετικέτες για τις αίθουσες','nav','qrPrint')+'</div>',
    after:function(){var i=$('#q');i.oninput=function(){a.q=i.value;var p=i.selectionStart;render();var j=$('#q');j.focus();j.setSelectionRange(p,p)}}}};
 A.raF=function(e){cur().a.f=e.getAttribute('data-x');render()};
 function roomTile(r){var st=roomState(r),v=lastVisit(r.id),d=v?daysSince(v.date):null,oi=openIssues(r.id).length;
@@ -160,7 +160,7 @@ V.room=function(a){var r=room(a.id);if(!r)return {html:'<div class="empty">Η α
    '<div><h2>✏️ Στοιχεία αίθουσας</h2><div class="list">'+
     lrow('🖥️','Εξοπλισμός και θέση','Μητρώο, κτίριο, όροφος, περίοδος','nav','roomEdit',r.id)+
     lrow('🧩','Τύπος συστήματος',sy.t?SYST[sy.t].n+(sy.ok?'':' · προς επιβεβαίωση'):'Δεν έχει οριστεί','nav','sysEdit',r.id,sy.t&&sy.ok?'':'warn')+
-    (iy?lrow('📟','Firmware iiyama',r.fw?r.fw+(fwState(r)==='warn'?' · όχι τελευταία':''):'Δεν έχει καταγραφεί','fwSet',r.id,'',fwState(r)==='ok'?'':'warn'):'')+'</div></div>'+
+    (iy?lrow('📟','Firmware iiyama',r.fw?r.fw+(fwState(r)==='warn'?' · όχι τελευταία':''):'Δεν έχει καταγραφεί','fwSet',r.id,'',fwState(r)==='ok'?'':'warn'):'')+lrow('📺','Ασύρματη προβολή',mirTxt(r),'nav','mirEdit',r.id,iy&&mirMiss(r).length?'warn':'')+'</div></div>'+
    '</div>';
   var eq=[['Τύπος συστήματος',sysOf(r).t?sysTxt(sysOf(r)):''],['Firmware iiyama',sysOf(r).t==='iiyama'?r.fw:''],['Διαδραστικός',r.iiyama],['Πληκτρολόγιο',r.kb],['Ποντίκι',r.mouse],['Ηχεία',r.speakers],['Κάμερα',r.camera],['Άλλο',r.other],['Σημειώσεις',r.notes]].filter(function(x){return x[1]});
   if(eq.length)h+='<h2>Εξοπλισμός</h2><div class="card">'+eq.map(function(x){return '<div><span class="muted">'+x[0]+':</span> '+esc(x[1])+'</div>'}).join('')+'</div>';
@@ -363,13 +363,15 @@ function camStart(onFrame){if(camStream){camStream.getTracks().forEach(function(
 function camClose(){if(camStream){camStream.getTracks().forEach(function(t){t.stop()});camStream=null}var c=$('#cam');if(c)c.remove()}
 function camReview(on){var c=$('#cam');if(!c)return;$('canvas.frz',c).style.display=on?'block':'none';$('video',c).style.display=on?'none':'block';
   $('#camBar').innerHTML=on?'<button class="cb" data-a="camRetake">↺ Ξανά</button><button class="cb ok" data-a="camKeep">✓ Κράτησέ τη</button>':'<button class="cb" data-a="camClose">✓ Τέλος</button><button class="shot" data-a="camShot" title="Λήψη"></button><button class="cb" data-a="camFlip">🔄 Κάμερα</button>'}
-function qrScan(ctxRid){pcqParts=null;var bd=null;
+function qrScan(ctxRid,rawCb){pcqParts=null;var bd=null;
   // v1.8.1: ο αναγνώστης του Android είναι μόνο βοηθητικός (σε μερικά WebView δεν απαντά ποτέ)· κύριος ο jsQR σε κάθε καρέ
   try{if(window.BarcodeDetector&&BarcodeDetector.getSupportedFormats)BarcodeDetector.getSupportedFormats().then(function(f){if(f&&f.indexOf('qr_code')>=0)bd=new BarcodeDetector({formats:['qr_code']})}).catch(function(){})}catch(e){bd=null}
   camOpen('qr',function(v){var cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true}),k=0;
   try{var tr=camStream&&camStream.getVideoTracks()[0],cp=tr&&tr.getCapabilities?tr.getCapabilities():{};if(cp.focusMode&&cp.focusMode.indexOf('continuous')>=0)tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}catch(e){}
   if(ctxRid){var mm=$('#cam .msg');if(mm)mm.textContent='Στρέψε την κάμερα στα QR της οθόνης του ΗΥ (MyTools ή Inventory → «QR για Class Inspection»)'}
+  if(rawCb){var mr=$('#cam .msg');if(mr)mr.textContent='Στρέψε την κάμερα στο QR που δείχνει η οθόνη'}
   function handle(txt){if(!txt)return false;
+    if(rawCb){camClose();if(NA&&NA.vibrate)NA.vibrate(60);rawCb(txt);return true}
     if(/^CI1:/.test(txt)){var f=pcqFeed(txt),mg=$('#cam .msg');if(f&&mg)mg.textContent='ΗΥ: '+f.got+' από '+f.n+' QR'+(f.miss.length?' · λείπουν: '+f.miss.join(', '):'')+' — κράτα την κάμερα σταθερή';
       if(f&&f.done){var parts=pcqParts;camClose();if(NA&&NA.vibrate)NA.vibrate(60);pcqDecode(parts).then(function(d){go('pcQr',{d:d,rid:ctxRid||''})}).catch(function(e){toast('QR ΗΥ: '+e.message,5000)});return true}
       return false}
@@ -683,6 +685,48 @@ V.fw=function(){var l=fwRooms(),L=S.settings.fwLatest||'',old=l.filter(function(
 A.fwLatest=function(){prompt2('Τελευταία έκδοση firmware iiyama',S.settings.fwLatest||'',function(v){S.settings.fwLatest=v.trim();S.settings.mt=now();save();render()})};
 A.fwSet=function(e){var r=room(e.getAttribute('data-x'));prompt2('Firmware iiyama '+esc(r.code),r.fw||S.settings.fwLatest||'',function(v){v=v.trim();if(!v||v===r.fw)return;var o=r.fw;r.fw=v;r.fwDate=now();touch(r);
   S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'upd',date:r.fwDate,title:'Firmware iiyama '+(o?o+' → ':'')+v,details:'',programs:[],cons:[],photos:[],fw:v}));save();toast('💾 Καταγράφηκε στο ιστορικό');render()})};
+
+// ---------- v1.14: ΑΣΥΡΜΑΤΗ ΠΡΟΒΟΛΗ (mirroring) — στοιχεία οθόνης για τη σελίδα σύνδεσης ----------
+// r.mir = {app,name,m,ip,air,ipad,andr,sn,note,raw,at}
+var MAPP={e:'EShare / ESharePro',i:'iiShare',s:'iiyama Share',b:'Bytello Share / ScreenSharePro',n:'Καμία / άλλη'};
+var MYN={y:'Ναι',n:'Όχι'},MTST={y:'Δουλεύει',n:'Δεν δουλεύει'};
+function mirOf(r){return (r&&r.mir)||{}}
+function mirMiss(r){var m=mirOf(r),o=[];if(!m.app)o.push('εφαρμογή');if(!m.name)o.push('όνομα');if(!m.m&&!mirModel(r))o.push('μοντέλο');return o}
+function mirModel(r){var s=sysOf(r);return s.disp||r.iiyama||''}
+function mirTxt(r){var m=mirOf(r);if(!m.at)return 'Δεν έχει καταγραφεί';var x=mirMiss(r);return [m.app?MAPP[m.app]:'',m.name,m.air==='y'?'AirPlay':m.air==='n'?'χωρίς AirPlay':''].filter(Boolean).join(' · ')+(x.length?' · λείπει: '+x.join(', '):'')}
+// Οι κωδικοί WiFi που μπορεί να έχει το QR της οθόνης δεν αποθηκεύονται
+function mirClean(t){t=String(t||'');if(/^WIFI:/i.test(t))return 'WIFI (δεν αποθηκεύεται)';return t.replace(/((?:password|passwd|passphrase|pass|pwd|psk|key|token)=)[^&#\s]*/gi,'$1***').slice(0,300)}
+function mirParse(t){t=String(t||'').trim();var o={app:'',ip:'',raw:mirClean(t)};
+  if(/hellogo|iishare|iiyama-dms/i.test(t))o.app='i';else if(/iiware-support|iiyama[\w.-]*share/i.test(t))o.app='s';else if(/bytello|screenshare|seewo/i.test(t))o.app='b';else if(/eshare\.|ee-share/i.test(t))o.app='e';
+  var m=/[?&#\/](?:ip|i)=((?:\d{1,3}\.){3}\d{1,3})/i.exec(t)||/\b((?:\d{1,3}\.){3}\d{1,3})\b/.exec(t);if(m&&m[1].split('.').every(function(x){return +x<256}))o.ip=m[1];return o}
+function mirRooms(){return roomsSorted(S.rooms.filter(function(r){return r.active&&!r.merged&&(sysOf(r).t==='iiyama'||mirOf(r).at)}))}
+function mirChips(k,cur,o){return '<div class="chips">'+Object.keys(o).map(function(x){return '<button class="chip'+(cur===x?' on':'')+'" data-a="mirSet" data-x="'+k+'" data-y="'+x+'">'+o[x]+'</button>'}).join('')+'</div>'}
+function mirRead(){var d=cur().a.d;['name','m','ip','sn','note'].forEach(function(k){var e=$('#mr_'+k);if(e)d[k]=e.value.trim()});return d}
+V.mirEdit=function(a){var r=room(a.y);if(!r)return {html:'<div class="empty">Η αίθουσα δεν βρέθηκε.</div>'};
+  if(!a.d){a.d=clone(mirOf(r));if(!a.d.m)a.d.m=mirModel(r)}var d=a.d;
+  function f(k,l,ph,at){return '<label class="f" for="mr_'+k+'">'+l+'</label><input class="in" id="mr_'+k+'" value="'+esc(d[k]||'')+'" placeholder="'+esc(ph)+'" autocomplete="off"'+(at||'')+'>'}
+  return {title:'Ασύρματη προβολή '+r.code,html:'<div class="card"><p class="muted">Στην οθόνη: βγες από τα Windows στο iiWare και άνοιξε την εφαρμογή ασύρματης προβολής.</p>'+
+   '<button class="btn" data-a="mirScan" data-x="'+r.id+'">'+ico('qr')+' Σάρωση του QR που δείχνει η οθόνη</button>'+(d.raw?'<p class="muted" style="overflow-wrap:anywhere">QR: '+esc(d.raw)+'</p>':'')+'</div>'+
+   '<div class="card"><label class="f">Ποια εφαρμογή γράφει η οθόνη;</label>'+mirChips('app',d.app,MAPP)+f('name','Όνομα οθόνης, όπως το δείχνει η εφαρμογή','π.χ. IIYAMA-12')+f('m','Μοντέλο (ετικέτα πίσω)','π.χ. TE6512MIS')+f('ip','IP της οθόνης (iiWare)','π.χ. 192.168.1.50',' inputmode="decimal"')+'</div>'+
+   '<div class="card"><label class="f">Είναι ανοιχτό το AirPlay στις ρυθμίσεις της εφαρμογής;</label>'+mirChips('air',d.air,MYN)+'<label class="f">Δοκιμή με iPad</label>'+mirChips('ipad',d.ipad,MTST)+'<label class="f">Δοκιμή με Android</label>'+mirChips('andr',d.andr,MTST)+f('sn','Σειριακός αριθμός (προαιρετικό)','')+f('note','Σημείωση','')+'</div>'+
+   '<div class="btns"><button class="btn ok" data-a="mirSave" data-x="'+r.id+'">'+ico('save')+' Αποθήκευση</button><button class="btn sec" data-a="back">Άκυρο</button></div>'}};
+A.mirSet=function(e){var d=mirRead(),k=e.getAttribute('data-x'),v=e.getAttribute('data-y');d[k]=d[k]===v?'':v;render()};
+A.mirScan=function(e){mirRead();var a=cur().a;qrScan('',function(t){
+  if(/^CI1:|^CI:R:/.test(t)){toast('Αυτό είναι QR του Class Inspection, όχι της οθόνης',4000);return}
+  var p=mirParse(t);a.d.raw=p.raw;if(p.app)a.d.app=p.app;if(p.ip)a.d.ip=p.ip;render();toast(p.app?'Αναγνωρίστηκε: '+MAPP[p.app]+(p.ip?' · '+p.ip:''):'Κρατήθηκε το QR. Διάλεξε εσύ την εφαρμογή.',4500)})};
+A.mirSave=function(e){var r=room(e.getAttribute('data-x')),d=mirRead();if(!r)return;
+  if(d.ip&&!/^(\d{1,3}\.){3}\d{1,3}$/.test(d.ip)){toast('Η IP δεν είναι σωστή, π.χ. 192.168.1.50');return}
+  if(!d.app&&!d.name&&!d.raw){toast('Διάλεξε εφαρμογή ή γράψε το όνομα της οθόνης');return}
+  var t=function(m){return [m.app?MAPP[m.app]:'',m.name].filter(Boolean).join(' · ')},o=t(mirOf(r)),n=t(d);d.at=now();r.mir=d;touch(r);
+  if(n&&o!==n)S.tasks.push(touch({id:uid('t'),roomId:r.id,type:'sys',date:d.at,title:'Ασύρματη προβολή: '+(o?o+' → ':'')+n,details:'',programs:[],cons:[],photos:[]}));
+  save();STACK.pop();render();toast('💾 Αποθηκεύτηκε'+(mirMiss(r).length?' · λείπει: '+mirMiss(r).join(', '):''),3500)};
+V.mir=function(){var l=mirRooms(),done=l.filter(function(r){return mirOf(r).at&&!mirMiss(r).length}),rest=l.filter(function(r){return done.indexOf(r)<0});
+  function row(r){return lrow('📺',rlabel(r),mirTxt(r),'nav','mirEdit',r.id,done.indexOf(r)<0?'warn':'')}
+  return {title:'Ασύρματη προβολή',html:'<div class="card"><b>'+done.length+' από '+l.length+' οθόνες έτοιμες</b><p class="muted">Φαίνονται οι αίθουσες με τύπο συστήματος iiyama. Για άλλη αίθουσα: αίθουσα → «Ασύρματη προβολή».</p><button class="btn" data-a="mirExp">'+ico('save')+' Αρχείο για τα QR σύνδεσης</button></div>'+
+   (rest.length?'<h2>Λείπουν στοιχεία</h2><div class="list">'+rest.map(row).join('')+'</div>':'')+(done.length?'<h2>Έτοιμες</h2><div class="list">'+done.map(row).join('')+'</div>':'')+(l.length?'':'<div class="empty">Δεν υπάρχει αίθουσα με οθόνη iiyama.</div>')}};
+function mirExport(){return {app:'mirroring-othones',from:APP+' v'+VER,at:now(),list:mirRooms().filter(function(r){return mirOf(r).at}).map(function(r){var m=mirOf(r);return {p:true,a:rlabel(r),o:m.name||'',t:m.app||'',m:m.m||mirModel(r),ip:m.ip||'',air:m.air||'',ipad:m.ipad||'',andr:m.andr||'',raw:m.raw||'',note:m.note||''}})}}
+A.mirExp=function(){var d=mirExport();if(!d.list.length){toast('Δεν έχει καταγραφεί καμία οθόνη ακόμη');return}saveFile('othones-mirroring_'+stamp()+'.json',JSON.stringify(d,null,1))};
+
 A.sysT=function(e){var c=cur(),t=e.getAttribute('data-x');if(c.v==='visit'){syncVisitDraft();var d=c.a.draft;sysRead(d.sys);d.sys.t=t;d.sysEdit=true}else if(c.v==='sysEdit'){sysRead(c.a.s);c.a.s.t=t}render()};
 A.sysChg=function(){syncVisitDraft();cur().a.draft.sysEdit=true;render()};
 // μηνιαία αναφορά
@@ -1204,7 +1248,7 @@ function mergeRooms(src,dst,b,f){if(b){dst.b=b}if(f){dst.floor=f}var l=codeLoc(d
   if(src.notes)dst.notes=(dst.notes?dst.notes+'\n':'')+src.notes;if(!dst.pc||dst.pc===dst.code)dst.pc=src.pc&&src.pc!==src.code?src.pc:dst.pc;
   if(src.inv&&src.inv.pcs){dst.inv=dst.inv||{pcs:[]};src.inv.pcs.forEach(function(p){var ex=null;dst.inv.pcs.forEach(function(q){if(q.pc.toUpperCase()===p.pc.toUpperCase())ex=q});if(!ex)dst.inv.pcs.push(p);else if(String(p.date)>String(ex.date))dst.inv.pcs[dst.inv.pcs.indexOf(ex)]=p});if(String(src.inv.date||'')>String(dst.inv.date||''))dst.inv.date=src.inv.date}
   (src.programs||[]).forEach(function(p){if(!(dst.programs||[]).some(function(q){return q.name===p.name})){dst.programs=dst.programs||[];dst.programs.push(p)}});
-  if(src.sys&&!(dst.sys&&dst.sys.ok))dst.sys=src.sys;
+  if(src.sys&&!(dst.sys&&dst.sys.ok))dst.sys=src.sys;if(src.mir&&(!dst.mir||String(src.mir.at)>String(dst.mir.at)))dst.mir=src.mir;
   ['visits','tasks','issues'].forEach(function(k){S[k].forEach(function(o){if(o.roomId===src.id){o.roomId=dst.id;touch(o)}})});
   if(S.vdrafts&&S.vdrafts[src.id]){if(!S.vdrafts[dst.id]){S.vdrafts[dst.id]=S.vdrafts[src.id];S.vdrafts[dst.id].roomId=dst.id}delete S.vdrafts[src.id]}
   phAll().then(function(all){all.forEach(function(p){if(p.roomId===src.id){p.roomId=dst.id;p.code=dst.code;phPut(p.id,p)}})});
@@ -1225,5 +1269,5 @@ function issKey(i){var t=String(i.equip||i.title||'').replace(/^Θέση\s*\d+\s
 function recurring(flt){var lim=new Date(Date.now()-365*864e5).toISOString(),g={};S.issues.forEach(function(i){if(!i.created||i.created<lim||(flt&&!flt(i))||!room(i.roomId))return;var k=issKey(i);if(!k)return;var key=i.roomId+'|'+k;if(!g[key])g[key]={roomId:i.roomId,label:String(i.equip||i.title).replace(/^Θέση\s*\d+\s*:\s*/i,'').split(/[—(]/)[0].trim(),n:0,dates:[],ids:[]};g[key].n++;g[key].dates.push(i.created);g[key].ids.push(i.id)});
   return Object.keys(g).map(function(k){return g[k]}).filter(function(x){return x.n>=3}).sort(function(a,b){return b.n-a.n})}
 V.recur=function(){var l=recurring();return {title:'Επαναλαμβανόμενες φθορές',html:'<p class="muted">Ίδια βλάβη 3 ή περισσότερες φορές στην ίδια αίθουσα τους τελευταίους 12 μήνες. Πιθανόν χρειάζεται αντικατάσταση αντί για νέα επισκευή.</p>'+(l.length?'<div class="list">'+l.map(function(g){var r=room(g.roomId);return '<div class="it click" data-a="room" data-x="'+r.id+'"><span class="ic">🔁</span><div class="bd"><div class="tt">'+esc(rlabel(r))+' · '+esc(g.label)+' · <b>'+g.n+'×</b></div><div class="ss">'+g.dates.map(fd).join(', ')+'</div></div></div>'}).join('')+'</div>':'<div class="empty">Δεν υπάρχουν επαναλαμβανόμενες φθορές. 👍</div>')}};
-window.__CI={visIss:visIss,dedupeRooms:dedupeRooms,ckey:ckey,newRoom:newRoom,remItems:remItems,ovGet:ovGet,openVisits:openVisits,evGroups:evGroups,vdMigrate:vdMigrate,qAdd:qAdd,cur:cur,pcqDiff:pcqDiff,get vdrafts(){return S.vdrafts},mergeRooms:mergeRooms,recurring:recurring,roomByLab:roomByLab,get S(){return S},pcqFeed:pcqFeed,pcqDecode:pcqDecode,get pcqParts(){return pcqParts},flushQr:flushQr,save:save,codeLoc:codeLoc,wk:wk,labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
+window.__CI={mirParse:mirParse,mirExport:mirExport,mirRooms:mirRooms,visIss:visIss,dedupeRooms:dedupeRooms,ckey:ckey,newRoom:newRoom,remItems:remItems,ovGet:ovGet,openVisits:openVisits,evGroups:evGroups,vdMigrate:vdMigrate,qAdd:qAdd,cur:cur,pcqDiff:pcqDiff,get vdrafts(){return S.vdrafts},mergeRooms:mergeRooms,recurring:recurring,roomByLab:roomByLab,get S(){return S},pcqFeed:pcqFeed,pcqDecode:pcqDecode,get pcqParts(){return pcqParts},flushQr:flushQr,save:save,codeLoc:codeLoc,wk:wk,labOfPc:labOfPc,sysGuess:sysGuess,sysOf:sysOf,monthReport:monthReport,go:go,A:A,importInventory:importInventory,invParse:invParse,invImportRecs:invImportRecs,invCloud:invCloud,roomFindings:roomFindings,importRoomsText:importRoomsText,mergeState:mergeState,buildReport:buildReport,render:render};
 })();
