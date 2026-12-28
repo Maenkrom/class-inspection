@@ -1,5 +1,5 @@
 /**
- * Class Inspection — Cloud (Google Apps Script)  v1.13.3
+ * Class Inspection — Cloud (Google Apps Script)  v1.15
  * © 2026 Nikos Koukounas. Με επιφύλαξη παντός δικαιώματος (ν.2121/1993).
  *
  * Συγχρονισμός δεδομένων, φωτογραφίες, αντίγραφα (15), κατάσταση ενημερώσεων ΗΥ
@@ -13,11 +13,15 @@
  *   INV_ID         (προαιρετικό) id του φακέλου Drive με τα αρχεία *_Pc.info του Inventory (προεπιλογή: ο φάκελος του anagennisi.it)
  *                  v1.7: για την ενημέρωση από QR ο λογαριασμός του script χρειάζεται δικαίωμα ΕΠΕΞΕΡΓΑΣΙΑΣ στον φάκελο.
  *                  v1.7.1: QR από το Inventory (χωρίς έλεγχο ενημερώσεων)· δεν γράφει πάνω σε νεότερη καταγραφή.
+ *   PCKEY          (προαιρετικό, v1.15) δεύτερο κλειδί για Inventory / MyTools στους υπολογιστές: επιτρέπει ΜΟΝΟ
+ *                  ανάγνωση της κοινής κάρτας ΗΥ/αίθουσας και αποστολή κατάστασης/QR (όχι συγχρονισμό όλων των δεδομένων).
+ *                  v1.15: κοινό cloud — εντολές card (κάρτα ΗΥ), cards (όλοι οι ΗΥ), room (κάρτα αίθουσας), invget (καταγραφή Inventory).
  *                  v1.8: RustDesk ID του ΗΥ (από MyTools, QR και Inventory) για απομακρυσμένη σύνδεση από το tablet.
  */
 var ROOT_NAME = 'ClassInspection-Cloud';
 var KEEP_BACKUPS = 15;
 var INV_DEFAULT = '1UlMzz5_6MGEI-fTigWlpU69huXX4iJ3H';
+var PC_OPS = ['ping', 'pcstatus', 'pcqr', 'card', 'cards', 'room', 'invget', 'update', 'download'];
 
 /**
  * ΤΡΕΞΕ ΑΥΤΗ από τον editor (επιλογή «setup» → Εκτέλεση) μία φορά μετά από κάθε αλλαγή κώδικα.
@@ -81,12 +85,15 @@ function doPost(e) {
     });
   try {
     var q = JSON.parse(e.postData.contents);
-    var P = PropertiesService.getScriptProperties();
-    if (!P.getProperty('KEY') || q.key !== P.getProperty('KEY'))
-      return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
+    var P = PropertiesService.getScriptProperties(),
+      full = !!P.getProperty('KEY') && q.key === P.getProperty('KEY'),
+      pck = !full && !!P.getProperty('PCKEY') && q.key === P.getProperty('PCKEY');
+    if (!full && !pck) return out_({ ok: false, error: 'Λάθος κλειδί πρόσβασης' });
+    if (pck && PC_OPS.indexOf(q.op) < 0)
+      return out_({ ok: false, error: 'Το κλειδί υπολογιστών δεν επιτρέπει αυτή την εντολή' });
     switch (q.op) {
       case 'ping':
-        return out_({ ok: true, name: 'ClassInspection-Cloud v1.13.3' });
+        return out_({ ok: true, name: 'ClassInspection-Cloud v1.15', role: full ? 'full' : 'pc' });
       case 'sync':
         return out_(sync_(q.data || {}));
       case 'photo':
@@ -99,6 +106,14 @@ function doPost(e) {
         return out_(inventory_(q));
       case 'pcqr':
         return out_(pcQr_(q));
+      case 'card':
+        return out_(card_(q));
+      case 'cards':
+        return out_(cards_(q));
+      case 'room':
+        return out_(roomCard_(q));
+      case 'invget':
+        return out_(invGet_(q));
       case 'update':
         return out_(update_(q));
       case 'download':
@@ -823,3 +838,208 @@ function mirrorDaily() {
   CacheService.getScriptCache().remove('latest');
   mirror_(latest_());
 }
+
+// ---------- v1.15: ΚΟΙΝΟ CLOUD — κάρτα ΗΥ / αίθουσας για Class Inspection, Inventory, MyTools ----------
+// Κάθε στοιχείο έχει μία πηγή: υλικό/θέση ΗΥ = Inventory, ενημερώσεις/IP/RustDesk/Veyon = MyTools,
+// αίθουσες/φθορές/εργασίες/επιθεωρήσεις = Class Inspection. Εδώ μόνο διαβάζονται και ενώνονται.
+function ckey_(c) {
+  var M = { D: 'Δ', G: 'Γ', L: 'Λ', N: 'Ν' };
+  c = String(c || '').trim().toUpperCase().replace(/[\s\-_.]/g, '');
+  if (/^[DGLN]\d/.test(c)) c = M[c.charAt(0)] + c.slice(1);
+  return c;
+}
+function cen_() {
+  return readJson_(root_(), 'classinspection-KENTRIKO.json', { rooms: [], visits: [], tasks: [], issues: [] });
+}
+function liveRooms_(cen) {
+  return (cen.rooms || []).filter(function (r) {
+    return !r.merged && r.active !== false;
+  });
+}
+function pcRoom_(cen, K) {
+  var f = null,
+    seat = null;
+  liveRooms_(cen).forEach(function (r) {
+    if (f) return;
+    if (r.pc && String(r.pc).toUpperCase() === K) f = r;
+    else
+      ((r.inv && r.inv.pcs) || []).forEach(function (p) {
+        if (!f && String(p.pc).toUpperCase() === K) {
+          f = r;
+          seat = p.seat || null;
+        }
+      });
+  });
+  if (!f)
+    (cen.visits || []).forEach(function (v) {
+      (v.seats || []).forEach(function (x) {
+        if (!f && x.pc && String(x.pc).toUpperCase() === K) {
+          f = liveRooms_(cen).filter(function (r) {
+            return r.id === v.roomId;
+          })[0] || null;
+          seat = x.n;
+        }
+      });
+    });
+  return { room: f, seat: seat };
+}
+function roomInfo_(r) {
+  return r
+    ? { id: r.id, code: r.code, name: r.name || '', b: r.b, floor: r.floor || '', lab: r.lab || '', seats: r.seats || 0, pc: r.pc || '' }
+    : null;
+}
+function issSlim_(i) {
+  var last = (i.hist || []).slice(-1)[0] || {};
+  return {
+    id: i.id,
+    title: i.title,
+    equip: i.equip || '',
+    seat: i.seat || null,
+    status: i.status,
+    prio: i.prio || 'normal',
+    created: i.created,
+    closed: i.closed || '',
+    waitUntil: i.waitUntil || '',
+    last: last.n || '',
+  };
+}
+function lastVisit_(cen, rid) {
+  var v = null;
+  (cen.visits || []).forEach(function (x) {
+    if (x.roomId === rid && !x.open && (!v || String(x.date) > String(v.date))) v = x;
+  });
+  return v;
+}
+function invFile_(K) {
+  var id = PropertiesService.getScriptProperties().getProperty('INV_ID') || INV_DEFAULT,
+    folder = DriveApp.getFolderById(id),
+    names = [K + '_Pc.info', K + '_Lap.Info', K + '_Lap.info', K + '_PC.info'];
+  for (var i = 0; i < names.length; i++) {
+    var it = folder.getFilesByName(names[i]);
+    if (it.hasNext()) return it.next();
+  }
+  return null;
+}
+function invRead_(K) {
+  try {
+    var f = invFile_(K);
+    if (!f) return null;
+    return JSON.parse(f.getBlob().getDataAsString('UTF-8').replace(/^\uFEFF+/, ''));
+  } catch (e) {
+    return null;
+  }
+}
+// κάρτα ΗΥ: q.pc
+function card_(q) {
+  var K = String(q.pc || '').trim().toUpperCase();
+  if (!K) return { ok: false, error: 'Χωρίς όνομα ΗΥ' };
+  var cen = cen_(),
+    st = readJson_(root_(), 'pcstatus.json', {})[K] || null,
+    inv = invRead_(K),
+    pr = pcRoom_(cen, K),
+    r = pr.room,
+    seat = pr.seat;
+  if (!r && inv && inv.Manual && inv.Manual.Room) {
+    var want = ckey_(inv.Manual.Room);
+    liveRooms_(cen).forEach(function (x) {
+      if (!r && ckey_(x.code) === want) r = x;
+    });
+  }
+  var out = { ok: true, pc: K, time: new Date().toISOString(), inv: inv ? invSlim_(inv) : null, status: st, room: roomInfo_(r), seat: seat, issues: [], lastVisit: null, tasks: [] };
+  if (r) {
+    out.issues = (cen.issues || [])
+      .filter(function (i) {
+        if (i.roomId !== r.id || i.status === 'closed') return false;
+        var e = String(i.equip || '').toUpperCase();
+        return !i.seat || (seat != null && String(i.seat) === String(seat)) || e === K || !e;
+      })
+      .map(issSlim_);
+    var v = lastVisit_(cen, r.id);
+    if (v) {
+      var sx = null;
+      (v.seats || []).forEach(function (x) {
+        if ((x.pc && String(x.pc).toUpperCase() === K) || (seat && x.n === seat)) sx = x;
+      });
+      out.lastVisit = {
+        date: v.date,
+        kind: v.kind,
+        bad: (v.items || []).filter(function (i) { return i.s === 'bad'; }).length,
+        seat: sx ? { n: sx.n, c: sx.c || {}, found: sx.found || '', done: sx.done || '' } : null,
+      };
+    }
+    out.tasks = (cen.tasks || [])
+      .filter(function (t) { return t.roomId === r.id && t.type !== 'chk'; })
+      .sort(function (a, b) { return String(b.date) > String(a.date) ? 1 : -1; })
+      .slice(0, 8)
+      .map(function (t) { return { date: t.date, type: t.type, title: t.title || '', details: String(t.details || '').slice(0, 300) }; });
+  }
+  return out;
+}
+// όλοι οι ΗΥ που ξέρει το κοινό cloud (για λίστες / λήψη στο Inventory)
+function cards_(q) {
+  var cen = cen_(),
+    sts = readJson_(root_(), 'pcstatus.json', {}),
+    m = {};
+  function add(K, o) {
+    K = String(K || '').trim().toUpperCase();
+    if (!K) return;
+    var x = m[K] || (m[K] = { pc: K, room: '', seat: null, open: 0, inv: '', status: '' });
+    for (var k in o) if (o[k] !== undefined && o[k] !== null && o[k] !== '') x[k] = o[k];
+  }
+  liveRooms_(cen).forEach(function (r) {
+    var op = (cen.issues || []).filter(function (i) { return i.roomId === r.id && i.status !== 'closed'; }).length;
+    if (r.pc && !/LAB/i.test(r.code)) add(r.pc, { room: r.code, open: op });
+    ((r.inv && r.inv.pcs) || []).forEach(function (p) { add(p.pc, { room: r.code, seat: p.seat || null, open: op, inv: p.date || '' }); });
+  });
+  Object.keys(sts).forEach(function (K) { add(K, { status: sts[K].date || '' }); });
+  if (q.withInv) {
+    try {
+      var it = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('INV_ID') || INV_DEFAULT).getFiles();
+      while (it.hasNext()) {
+        var f = it.next(), nm = f.getName(), mm = /^(.+?)_(pc|lap)\.info$/i.exec(nm);
+        if (mm) add(mm[1], { inv: f.getLastUpdated().toISOString(), type: /lap/i.test(mm[2]) ? 'Laptop' : 'Desktop' });
+      }
+    } catch (e) {}
+  }
+  var room = q.room ? ckey_(q.room) : '';
+  return {
+    ok: true,
+    time: new Date().toISOString(),
+    pcs: Object.keys(m).sort().map(function (k) { return m[k]; }).filter(function (x) { return !room || ckey_(x.room) === room; }),
+  };
+}
+// κάρτα αίθουσας: q.code
+function roomCard_(q) {
+  var cen = cen_(),
+    want = ckey_(q.code),
+    r = null;
+  liveRooms_(cen).forEach(function (x) {
+    if (!r && (ckey_(x.code) === want || (x.lab && String(x.lab).toUpperCase() === String(q.code || '').toUpperCase()))) r = x;
+  });
+  if (!r) return { ok: false, error: 'Δεν βρέθηκε η αίθουσα ' + q.code };
+  var sts = readJson_(root_(), 'pcstatus.json', {}),
+    v = lastVisit_(cen, r.id);
+  return {
+    ok: true,
+    room: roomInfo_(r),
+    sys: r.sys || null,
+    fw: r.fw || '',
+    equipment: { iiyama: r.iiyama || '', kb: r.kb || '', mouse: r.mouse || '', speakers: r.speakers || '', camera: r.camera || '', other: r.other || '' },
+    pcs: ((r.inv && r.inv.pcs) || []).map(function (p) {
+      var s = sts[String(p.pc).toUpperCase()];
+      return { pc: p.pc, seat: p.seat || null, inv: p.date || '', updates: s ? (s.updates || []).length : null, status: s ? s.date : '' };
+    }),
+    issues: (cen.issues || []).filter(function (i) { return i.roomId === r.id && i.status !== 'closed'; }).map(issSlim_),
+    lastVisit: v ? { date: v.date, kind: v.kind, bad: (v.items || []).filter(function (i) { return i.s === 'bad'; }).length } : null,
+    programs: (r.programs || []).map(function (p) { return { name: p.name, ver: p.ver || '' }; }),
+  };
+}
+// ολόκληρη η καταγραφή Inventory ενός ΗΥ (για «Λήψη» στο Inventory άλλου υπολογιστή)
+function invGet_(q) {
+  var K = String(q.pc || '').trim().toUpperCase();
+  if (!K) return { ok: false, error: 'Χωρίς όνομα ΗΥ' };
+  var f = invFile_(K);
+  if (!f) return { ok: false, error: 'Δεν υπάρχει καταγραφή Inventory για ' + K };
+  return { ok: true, name: f.getName(), updated: f.getLastUpdated().toISOString(), text: f.getBlob().getDataAsString('UTF-8').replace(/^\uFEFF+/, '') };
+}
+
